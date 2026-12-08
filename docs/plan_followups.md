@@ -127,3 +127,61 @@ Stated before any run, so that the result can be held against it.
 ### Cost
 
 The pilot uses depth-8 networks of about five minutes each. A full run under design 1 has 36 depth-56 networks (two networks, six datasets, three seeds) at about an hour each when several run together, and the classical searches on the CPU. Design 2 adds two training sets per seed and so roughly triples the networks.
+
+## Addition of 8 December 2026. Experiment C: the ResNet with a 12-configuration search
+
+This section was added after the results of Experiment A were read. It is post hoc in motivation, because it responds to a result. When it was committed, no model had been trained or scored for it.
+
+### Why
+
+The paper compares baselines that were given a search over 12 configurations with a ResNet that was given none. Experiment A found that for the SVM *tuning matters as well*: with one-hot input and no search, the ResNet's lead over the default SVM is 0.0140 (*p* = 0.034), and it is the search that closes it. By the suggestion recorded above, and by the author's decision of 8 December 2026, the ResNet now gets the same budget.
+
+### The search
+
+The network is the authors' ResNet with its linear output layer. It has no hidden layer in the head and no indicators.
+
+| Setting | Values |
+|---|---|
+| Depth | 8, 20, 56 |
+| Initial learning rate | 0.001, 0.0003 |
+| L2 penalty on the convolution kernels | 0.0001, 0.001 |
+
+That is 3 × 2 × 2 = 12 configurations. Everything else is the released recipe: Adam, batches of 16, and the epochs and step schedule that the released code attaches to a depth (depth 8: 60 epochs, the rate divided by ten after epochs 20 and 40; any greater depth: 30 epochs, divided by ten after epochs 10 and 20). The authors' own configuration is one of the twelve for every dataset: depth 8 for 11k and 12k, depth 56 for the other six, rate 0.001, penalty 0.0001.
+
+- **Selection.** Once per dataset, with seed 0. The validation rows are a random 20% of the training file, drawn by the rule the baselines' search uses. Each configuration is trained on the other 80% and scored by pooled F1 at threshold 0.5 on the validation rows. The highest score wins; a tie goes to the configuration that comes first in the order depth, rate, penalty. The test file is not used.
+- **Refit.** The chosen configuration is trained on the whole training file with seeds 0 to 4 and evaluated on the authors' test file. The model is called `resnet_tuned`.
+- **One difference from the baselines.** Their search is repeated for each of the five seeds. The ResNet's is done once per dataset, because one fit costs far more. The budget is 12 configurations for both.
+
+Cells: 96 search fits and 40 refits.
+
+### What was known when this was written
+
+- The authors' recipe gives a mean F1 of 0.9398 on the authors' split. That is a test score of one of the twelve configurations per dataset. It plays no part in the selection.
+- One hidden layer in the output head raises that by 0.0101. So the network as released is not at its best.
+- As far as the project's log shows, the ResNet has been trained on these data only at the authors' depths, rate and penalty. No run with depth 20, rate 0.0003 or penalty 0.001 exists.
+- The tuned models without indicators score 0.9380 (MLP), 0.9364 (GB), 0.9338 (SVM) and 0.9196 (RF); with indicators 0.9475 (MLP), 0.9545 (GB), 0.9541 (SVM) and 0.9489 (RF).
+
+### Rules
+
+All on the authors' split, on the mean over the eight datasets of the five-seed means, with the paper's paired *t*-test over the datasets (two-sided, not adjusted).
+
+- **Rule C1.** The paper states that the ResNet is not significantly different from the tuned MLP, SVM and GB. The statement *holds under equal tuning* if the tuned ResNet's lead over each of the three has *p* ≥ 0.05. If any lead has *p* < 0.05, the statement is replaced by what this comparison shows.
+- **Rule C2.** The paper states that every tuned family with indicators is above the ResNet. The statement *holds under equal tuning* if each of the four is above the tuned ResNet with *p* < 0.05. Otherwise it is restated with the tuned ResNet as the reference.
+- **Reported without a rule:** the tuned ResNet against the authors' ResNet, against the hidden-layer ResNet and against the tuned RF; the chosen configuration of every dataset; and all twelve validation scores.
+
+Every result is reported, whichever way it falls.
+
+### What we expect
+
+The tuned ResNet scores above the authors' recipe, and above the tuned models without indicators. Whether it reaches the models with indicators is open.
+
+### Limits known in advance
+
+- Only the authors' split. The id hold-out and the value hold-out are not repeated with the tuned ResNet.
+- One selection seed per dataset.
+- The check of our port against the authors' weights covers depth 8 only.
+- The selection can pick a configuration that scores lower on the test file than the authors' own.
+
+### Cost
+
+Thirty-two fits at each of the three depths for the search, on 80% of the training rows, and 40 refits. About half a day to a day when six run together.
