@@ -185,3 +185,26 @@ The tuned ResNet scores above the authors' recipe, and above the tuned models wi
 ### Cost
 
 Thirty-two fits at each of the three depths for the search, on 80% of the training rows, and 40 refits. About half a day to a day when six run together.
+
+## Note of 8 December 2026. Experiment B was stopped after its pilot
+
+The pilot of Experiment B was run as described above: 11k and 12k, three seeds, one, two and three held-out codes under design 1, and design 2 with two codes. Its 120 cells are in `results/k0`.
+
+After the pilot the author decided not to continue. No model was trained or scored on 19k, 21k, 20k, 22k, 28k or 32k for this experiment, no rule was fixed or evaluated, and the paper does not report it.
+
+Two things came up in the review that led to this decision.
+
+- **Scope.** The paper asks where the published advantage on the authors' split comes from. That split holds no unseen value, so this experiment cannot bear on it.
+- **The definition.** This file defines a value as a code that is held out in every visible field. The codes are reused across attributes, so that is not a value of one attribute: one held-out code touches 21% to 30% of all tuples. The experiment would have needed a new definition and a new pilot.
+
+The pilot's numbers are recorded here so that the stopped experiment is not left unreported. They are F1 values, the mean of 11k and 12k over three seeds, with two held-out codes. "Without" and "with" are the best of the four tuned classical models without and with the indicators.
+
+| Test set | ResNet | ResNet, hidden layer | Without | With |
+|---|---|---|---|---|
+| Code unseen in training, on both sides of the request | 0.917 | 0.934 | 0.941 | 0.989 |
+| Code unseen in training, on the user side only | 0.954 | 0.970 | 0.962 | 0.993 |
+| Code unseen in training, on the resource side only | 0.951 | 0.971 | 0.946 | 0.995 |
+| Design 2: unseen on the user side, seen on the resource side | 0.936 | 0.954 | 0.930 | 0.986 |
+| Design 2: unseen on the resource side, seen on the user side | 0.945 | 0.958 | 0.926 | 0.992 |
+
+One expectation stated above was not borne out. The one-hot MLP and SVM without indicators did not lose most; the tree models on integer codes did. These are two explored datasets with a spread of 0.01 to 0.07 between seeds, and no conclusion is drawn from them.
