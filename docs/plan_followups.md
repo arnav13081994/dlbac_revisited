@@ -208,3 +208,27 @@ The pilot's numbers are recorded here so that the stopped experiment is not left
 | Design 2: unseen on the resource side, seen on the user side | 0.945 | 0.958 | 0.926 | 0.992 |
 
 One expectation stated above was not borne out. The one-hot MLP and SVM without indicators did not lose most; the tree models on integer codes did. These are two explored datasets with a spread of 0.01 to 0.07 between seeds, and no conclusion is drawn from them.
+
+## Addition of 9 December 2026. A probe: which settings reproduce the published MLP?
+
+This is not a comparison of models. It asks why one of our reproduced baselines does not match its published figure. It was written before the probe was coded or run.
+
+### Why
+
+Our default MLP (scikit-learn, four hidden layers of 128 units, integer codes) scores above the published MLP on 7 of the 8 datasets, by 0.040 F1 on average. Our RF and SVM are within 0.003 of their published values, so the split and the metric are not the cause. The original paper says only that its MLP has four hidden layers and is written in Keras, and its release holds no code for the baselines.
+
+### The probe
+
+A four-layer MLP that follows the Keras defaults: Glorot-uniform weights, zero biases, ReLU in the hidden layers, sigmoid outputs and binary cross-entropy. It reads the integer codes, as our default MLP does, and trains with Adam at 0.001 in batches of 16, as the authors' ResNet script does. Twelve settings: width 16, 32, 64 or 128, and 10, 30 or 60 epochs. Eight datasets, the authors' split, seed 0, on the CPU.
+
+### Rule
+
+A setting *reproduces the published MLP* if its F1 is within 0.03 of the published value, the tolerance of the paper's reproduction table, on at least 7 of the 8 datasets. For every setting we report the number of datasets within the tolerance and the mean absolute difference. If no setting meets the rule, the paper says that the published MLP could not be reproduced with these settings.
+
+### What it can and cannot show
+
+It can show that a narrower or more briefly trained network gives the published values. It cannot show that the authors used that setting. Not varied: input scaling, batch size, learning rate, early stopping and the seed. The published values are read off charts, with a resolution of about 0.015.
+
+### Cost
+
+Thirty-two training runs of a small network on the CPU: one per width and dataset, scored after 10, 30 and 60 epochs.
