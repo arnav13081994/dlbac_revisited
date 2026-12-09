@@ -80,10 +80,10 @@ class ResNetV1(nn.Module):  # Keras ResNet v1, depth 6n+2, 3 stacks of n blocks 
         return s.out(h if ex is None else torch.cat([h, ex], 1))
 
 
-def recipe(depth, epochs=None):
-    """(epochs, lr(epoch)) exactly as lr_schedule_resnet8 / lr_schedule_resnet8_up in the released code."""
-    if depth > 8: return (epochs or 30), (lambda e: 1e-3 * (1e-3 if e > 29 else 1e-2 if e > 19 else 1e-1 if e > 9 else 1))
-    return (epochs or 60), (lambda e: 1e-3 * (1e-3 if e > 59 else 1e-2 if e > 39 else 1e-1 if e > 19 else 1))
+def recipe(depth, epochs=None, rate=1e-3):
+    """(epochs, lr(epoch)) exactly as lr_schedule_resnet8 / lr_schedule_resnet8_up in the released code; `rate` is the initial learning rate (released: 1e-3), the step factors multiply it."""
+    if depth > 8: return (epochs or 30), (lambda e: rate * (1e-3 if e > 29 else 1e-2 if e > 19 else 1e-1 if e > 9 else 1))
+    return (epochs or 60), (lambda e: rate * (1e-3 if e > 59 else 1e-2 if e > 39 else 1e-1 if e > 19 else 1))
 
 
 def metrics(P, Y, t=.5):
@@ -93,12 +93,12 @@ def metrics(P, Y, t=.5):
     return dict(tn=tn, fp=fp, fn=fn, tp=tp, precision=tp / max(tp + fp, 1), tpr=tp / max(tp + fn, 1), fpr=fp / max(fp + tn, 1), f1=2 * tp / max(2 * tp + fp + fn, 1), acc=(tp + tn) / len(y))
 
 
-def train_resnet(Etr, Ytr, Ete, depth, seed, device="cpu", epochs=None, bs=16, log=None, Yte=None, tf_same=False, ex_tr=None, ex_te=None, hidden=0):
+def train_resnet(Etr, Ytr, Ete, depth, seed, device="cpu", epochs=None, bs=16, log=None, Yte=None, tf_same=False, ex_tr=None, ex_te=None, hidden=0, rate=1e-3, l2=1e-4):  # rate: initial learning rate; l2: Keras l2() penalty on the convolution kernels (released: 1e-4)
     torch.manual_seed(seed); rng = np.random.default_rng(seed)
-    ep_n, lr_of = recipe(depth, epochs)
+    ep_n, lr_of = recipe(depth, epochs, rate)
     X = torch.tensor(Etr).to(device); Y = torch.tensor(Ytr, dtype=torch.float32).to(device); net = ResNetV1(depth, Ytr.shape[1], tf_same, 0 if ex_tr is None else ex_tr.shape[1], hidden).to(device); EX = None if ex_tr is None else torch.tensor(ex_tr, dtype=torch.float32).to(device)
     dec = [q for q in net.parameters() if q.dim() == 4]; rest = [q for q in net.parameters() if q.dim() != 4]
-    opt = torch.optim.Adam([{"params": dec, "weight_decay": 2e-4}, {"params": rest, "weight_decay": 0.}], 1e-3)  # coupled L2 of 2e-4*w == Keras l2(1e-4) on conv kernels
+    opt = torch.optim.Adam([{"params": dec, "weight_decay": 2 * l2}, {"params": rest, "weight_decay": 0.}], rate)  # coupled L2 of 2*l2*w == Keras l2(l2) on conv kernels (released: 2e-4 for l2 = 1e-4)
     n, hist = len(X), []
     for ep in range(ep_n):
         for g in opt.param_groups: g["lr"] = lr_of(ep)

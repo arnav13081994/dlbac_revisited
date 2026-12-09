@@ -7,6 +7,7 @@
 \usepackage[hidelinks]{hyperref}
 \input{generated/numbers.tex}
 \input{generated/overlap.tex}
+\input{generated/structure.tex}
 \newcommand{\Fone}{F1}
 \newcommand{\margin}{0.01}
 \newcommand{\dlbac}{DLBAC}
@@ -21,54 +22,54 @@
 \maketitle
 
 \begin{abstract}
-Nobi et al.\ proposed Deep Learning Based Access Control (DLBAC), in which a residual network (ResNet) decides access requests from the raw metadata of the user and the resource. On their eight synthetic datasets the ResNet reaches a higher F1 score than random forest, SVM and MLP baselines. We repeat this comparison on the authors' own datasets, split and metrics, with a PyTorch port of their released training script, and ask whether the ResNet's advantage reflects the configuration of the baselines, the structure of the benchmark's labels, or the architecture. The ordering of the published comparison reproduces. After a small hyperparameter search (and one-hot inputs for the MLP and SVM), the MLP, SVM and gradient boosting are not significantly different from the ResNet (point differences below \margin{} F1). The benchmark's rules include constraints that compare user and resource attributes, and 64 generic equality indicators raise every classical model: with them the paper's own default random forest is not significantly different from the ResNet, and every tuned family is above it ($p<0.05$ for each). On amazon1, a real-world dataset without such structure, the ResNet has no advantage over a tuned random forest. On the authors' split, one hidden layer in the ResNet's output head raises F1 by \vHeadVsResnetU{} on all eight datasets (\vHeadEqVsEqU{} when both versions have the indicators) and takes it to a level not significantly different from the equality-aware MLP and random forest. On users and resources held out of training the equality-aware classical models lead the authors' ResNet in every condition (all \coldAwareN{} comparisons are significant), and the hidden-layer ResNet still trails the equality-aware RF, GB and MLP. We release the code, the stored results and a guide for reproducing them.
+Deep Learning Based Access Control (DLBAC), proposed by Nobi et al., trains a residual network (ResNet) to decide access requests from the attributes of the user and the resource. Its authors report that this model scores higher than random forest, SVM and MLP models on eight synthetic datasets. We ask where that advantage comes from. It comes mostly from how the baselines were given their input and from how the benchmark was generated, and only a little from the network architecture. We repeat the comparison on the authors' data, split and metric, and change one thing at a time. First, the baselines appear to have read attribute values as integer codes, while the ResNet model reads them one-hot. With the same one-hot input and no tuning, more than nine tenths of the gap to the MLP and SVM models disappears. Second, the benchmark's labels depend on whether an attribute of the user equals an attribute of the resource. When classical models are given that comparison as 64 generic indicator features, an untuned random forest model matches the ResNet model, and gradient boosting and SVM models beat it. Third, with the same tuning budget on both sides and without those features, the ResNet model leads the MLP, SVM and gradient boosting models by under one F1 point, and the random forest model by \tdRfTunedPt{} points. On users and resources held out of training, classical models with the features lead the authors' ResNet model in every comparison. We release the code, every stored result and a guide for reproducing them.
 \end{abstract}
 
 \section{Introduction}
 
-Deep Learning Based Access Control (DLBAC) \cite{nobi2022} replaces hand-written access rules by a neural network that reads the raw metadata of a user and a resource and outputs grant or deny for each operation. Throughout this paper \emph{the authors} are the authors of DLBAC \cite{nobi2022}, and \emph{we} refers to the author of this paper. The authors released their data, code and trained networks. That is what makes the work easy to build on: we use their data, check our port of their network against their shipped weights, and follow their training script.
+Deep Learning Based Access Control (DLBAC) \cite{nobi2022} replaces hand-written access rules by a neural network. The network reads the raw metadata of a user and a resource and outputs grant or deny for each operation. Throughout this paper \emph{the authors} are the authors of DLBAC \cite{nobi2022}, and \emph{we} refers to the author of this paper.
 
-Their evaluation (Section~5 of \cite{nobi2022}) compares a residual network (ResNet) with random forest (RF), support vector machine (SVM) and multilayer perceptron (MLP) baselines on eight synthetic datasets. The DLBAC instances have the highest F1 scores, and the authors write that ``deep learning based algorithms generally perform better than traditional ML and MLP techniques'' (Sec.~5.1).
+The authors compare a residual network (ResNet) with random forest (RF), support vector machine (SVM) and multilayer perceptron (MLP) baseline models on eight synthetic datasets (Section~5 of \cite{nobi2022}). The DLBAC instances have the highest F1 scores, and the authors write that ``deep learning based algorithms generally perform better than traditional ML and MLP techniques'' (Sec.~5.1). This result is the paper's evidence for preferring a deep network to a classical model for access decisions. It therefore matters what produces it.
 
-A gap on a benchmark can come from several places. We ask three questions about this one.
+We ask where that advantage comes from, and this is our answer. \emph{The published advantage comes mostly from how the baselines were given their input and from how the benchmark was generated, and only a little from the network architecture.}
+
+A gap on a benchmark can come from three places: the baselines, the benchmark, or the model. We ask one question about each.
 \begin{description}[leftmargin=2.2cm, style=nextline, itemsep=2pt]
-\item[Q1 Baseline configuration.] Does it depend on how the baselines were set up (input encoding, tuning)?
-\item[Q2 Label structure.] Does it depend on how the benchmark's labels are generated?
-\item[Q3 Architecture.] Does the advantage come from the residual network itself?
+\item[Q1 Baseline setup.] Does the advantage depend on how the baselines were set up? The paper runs them at library defaults and does not state their input encoding. Integer codes reproduce its figures for the RF and SVM models, while the ResNet model reads one-hot input. A gap that comes from the input says nothing about deep learning.
+\item[Q2 Benchmark design.] Does the advantage depend on how the benchmark was generated? Its labels come from rules that compare an attribute of the user with an attribute of the resource. A model that expresses such a comparison easily gains on this benchmark, and it may not gain on other data.
+\item[Q3 Architecture.] Does the advantage come from the residual network itself? Only what is left after the first two questions can be credited to the architecture.
 \end{description}
-We keep to the authors' datasets, train/test split and metrics, and we follow their released code where it differs from their text (Section~\ref{sec:text-code}). We add three things: baselines that are tuned and given one-hot inputs; 64 generic \emph{equality indicators}; and, for the ResNet, one change to its output layer. Sections~\ref{sec:baselines}--\ref{sec:arch} take the questions in turn.
 
-\paragraph{Short answers.}
-\begin{itemize}[itemsep=2pt]
-\item \textbf{Q1, the baselines.} Largely yes. With the default configurations the ResNet is ahead of the MLP by \dMlpRawTheirsU{} and of the SVM by \dSvmTheirsU{} F1. With a 12-configuration search (and one-hot inputs for the MLP and SVM) the differences are \dMlpTuned{} (MLP), \dSvmTuned{} (SVM) and \dGbTuned{} (gradient boosting), none of them significant (no difference was shown; equivalence was not established). Against a random forest the lead shrinks only from \dRfTheirs{} to \dRfTuned{}.
-\item \textbf{Q2, the labels.} The evidence points to them. The labels come from rules whose constraints compare user and resource attributes (Sec.~4.1 of \cite{nobi2022}). Adding 64 generic equality indicators raises every classical family on all eight datasets. For the paper's own default random forest the indicators alone remove the ResNet's lead (\dRfTheirsEq, $p=\pRfTheirsEq$); the default MLP and SVM gain \gainDefMlpU{} and \gainDefSvmU{} but stay behind it (by \dMlpRawTheirsEqU{} and \dSvmTheirsEqU{}), so for them encoding and tuning matter as well. With tuning and indicators each family scores above the authors' ResNet (by \dMlpTunedEqU{} to \dGbTunedEqU{} F1, $p<0.05$ for each). On amazon1, a real-world dataset with no such structure, the ResNet is not ahead of a tuned random forest or gradient boosting (AUC \amResnetAuc{} against \amRfTunedAuc{} and \amGbTunedAuc).
-\item \textbf{Q3, the architecture.} Not as configured. On the authors' split the ResNet is not significantly different from the tuned MLP, SVM and GB. A hidden layer in its output head adds \vHeadVsResnetU{} F1 on all eight datasets (\vHeadEqVsEqU{} when both versions have the indicators), which takes it to a level not significantly different from the equality-aware MLP and RF on that split. On users and resources held out of training it still trails the equality-aware models, and we did not separate depth, parameters and non-linearity.
-\end{itemize}
-
-\paragraph{Contributions.} (i) A check that our PyTorch network reproduces the authors' shipped network, and a comparison of our runs with their published figures. (ii) A ladder from the paper's default baselines to tuned baselines, each with and without the indicators. (iii) A test of the label structure: generic features, and a control on a real-world dataset without such structure. (iv) A test of the ResNet with a hidden layer in its head, and of all models on users and resources held out of training. (v) Code and stored results.
-
-Table~\ref{tab:claims} lists the statements of the original paper that these experiments bear on. The paper makes further statements (on other network architectures, policy-mining baselines, distillation and interpretation) that we did not test.
+The authors released their data, code and trained networks, and that makes this study possible. We keep to their datasets, train/test split and metrics, and we follow their released code where it differs from their text (Section~\ref{sec:text-code}). We check our port of their network against their shipped weights. Then we change one thing at a time. Table~\ref{tab:questions} lists what we test for each question and what we find.
 
 \begin{table}[t]
 \centering\footnotesize
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}p{0.5cm}p{6.3cm}p{0.9cm}p{0.7cm}p{6.2cm}@{}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.7cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{5.2cm}p{0.6cm}@{}}
 \toprule
- & Statement in \cite{nobi2022} & Sec. & Q & What we find \\
+Question & Why we ask it & What we test & What we find & Sec. \\
 \midrule
-1 & ``deep learning based algorithms generally perform better than traditional ML and MLP techniques'' & 5.1 & Q1, Q2 & True against the default baselines; not significantly different from tuned MLP, SVM and GB; the default RF with indicators is not significantly different either, and the tuned families with indicators are ahead. \\
-2 & ``instances achieved the highest F1 score, while SVM and MLP performed the worst'' & 5.2.1 & Q1 & Reproduced with default configurations; not once the MLP and SVM are tuned. \\
-3 & improvements over RF ``are significant (for p-value < 0.05; paired T-test (not shown here))'' & 5.2.1 & Q1 & The pooled difference over the default RF is reproduced (the per-dataset test is not repeated); per-dataset leads on the six larger datasets are \rfLeadLargeMinU{} to \rfLeadLargeMaxU{} against the ``0.03 to 0.09'' quoted there (Sec.~5.2.1). \\
-4 & ``the lowest variation in its performance across the datasets'' & 5.2.1 & Q1 & Descriptive (standard deviation of the per-dataset F1): the ResNet's spread (\spreadResnet) is below the default RF, SVM and MLP with or without indicators (\spreadRfTheirsEq{} to \spreadSvmTheirsEq) and the tuned models without indicators (\spreadMlpTuned{} to \spreadRfTuned), above tuned GB, SVM and RF with indicators (\spreadGbTunedEq{} to \spreadRfTunedEq), and equal to the tuned MLP with indicators (\spreadMlpTunedEq). \\
-5 & ``the performance advantages of'' DLBAC ``are not apparent in the Amazon datasets'' & 5.2.1 & Q2 & Agrees for amazon1: the ResNet's AUC is below that of tuned RF and GB, and every model's F1 is close to the all-allow value. The UCI set, amazon2 and amazon3 are not used. \\
-6 & ``is more effective and robust than classical ML approaches, including MLP, for making accurate access decisions'' & 5.2.1 & Q1--Q3 & Holds against the default baselines only. \\
-7 & ``generalizing well to situations that were not seen during training time'' & 1 & Q3 & On held-out ids the ResNet is ahead of tuned RF and, on two of three sets, SVM, and not significantly different from tuned GB and MLP; equality-aware classical models are ahead of it in every condition. Rule-mining baselines not run. \\
-8 & ``it obviates the need for attribute/role engineering, policy engineering, etc.'' & 8 & Q2, Q3 & The hidden-layer ResNet needs no indicators (they add \vIndicatorsOnHeadU{}); the authors' ResNet gains \vIndicatorsOnResnetU{} and trails the classical models that have them. \\
+Q1 Baseline setup & The baselines ran at library defaults, apparently on integer codes. The ResNet model read one-hot input. & The same one-hot input with no tuning. A 12-configuration search for the baselines. The same search for the ResNet model. & The input alone removes more than nine tenths of the gap to the MLP and SVM models. With equal tuning the ResNet model leads the MLP, SVM and gradient boosting models by under one point, and the random forest model by \tdRfTunedPt. & \ref{sec:baselines} \\
+\addlinespace
+Q2 Benchmark design & The labels come from rules that compare user and resource attributes. & 64 generic equality indicators for every classical model. A real-world dataset without such rules. & With the indicators, an untuned random forest model matches the ResNet model, and the gradient boosting and SVM models beat it. On the real-world data the ResNet model has no advantage. & \ref{sec:benchmark} \\
+\addlinespace
+Q3 Architecture & What is left should be due to the network. & Equal tuning against models without the indicators. One hidden layer in the output head. Users and resources held out of training. & A lead of under one point (random forest model: \tdRfTunedPt). The hidden layer adds more than the search does. On held-out users and resources, classical models with the indicators lead. & \ref{sec:arch} \\
 \bottomrule
 \end{tabular}
-\caption{Statements of the original paper examined here. Quotations and section numbers are identical in the arXiv version and the CODASPY camera-ready version.}
-\label{tab:claims}
+\caption{The three questions, what we test and what we find. A \emph{point} is 0.01 F1. Two models \emph{match} when a paired test over the eight datasets finds no significant difference.}
+\label{tab:questions}
 \end{table}
+
+\paragraph{How we report numbers.} From Section~\ref{sec:baselines} on, the text gives F1 as a percentage and differences in points. For example, \fResnet{} against \fMlpOnehotTheirs{} is \fResnetPt{} against \fMlpOnehotTheirsPt, a lead of \dMlpOnehotTheirsPt{} points. The tables keep four decimals. We say that two models \emph{match} when a paired test over the eight datasets finds no significant difference between them (Section~\ref{sec:tests}). With eight datasets such a test can miss a small difference, so a match is not proof that two models are equal.
+
+\paragraph{Layout.} Section~\ref{sec:setup} describes the benchmark, the places where the paper's text and code differ, our port of the authors' network and the models we add. Sections~\ref{sec:baselines}, \ref{sec:benchmark} and~\ref{sec:arch} take the three questions in turn, and each ends with a short conclusion. Section~\ref{sec:discussion} sets our findings against eight statements of the original paper and lists the limits of this study. Section~\ref{sec:repro} says how to reproduce every number.
+
+\paragraph{Contributions.}
+\begin{enumerate}[itemsep=2pt]
+\item A reproduction. On the smallest dataset our PyTorch network gives the same decisions as the authors' shipped network, and the published ordering of the models reproduces.
+\item An account of the gap, one step at a time. The steps are the paper's default baselines, the same baselines with one-hot input, and tuned baselines, each with and without equality indicators. They are set against the authors' ResNet model, the same model after a search, and the same model with one hidden layer in its head. The tests run on the authors' split, on a real-world dataset, and on users and resources held out of training.
+\item Code, every stored result, and a guide for reproducing them.
+\end{enumerate}
 
 \section{Setup}\label{sec:setup}
 
@@ -96,93 +97,135 @@ Training & 60 epochs; learning rate divided by ten every 10 epochs; early stop a
 The authors' network is a Keras ResNet. We use a PyTorch version with Keras-style padding for strided convolutions. To check it, we loaded the authors' shipped weights for the smallest dataset (11k, depth 8) into our network and evaluated their test file. The confusion counts are TN~\portTN, FP~\portFP, FN~\portFN, TP~\portTP, identical to the counts the authors log (a difference of \portDiff{} of \portDecisions{} decisions; F1 \portFOne). With symmetric padding the same weights give F1 \portFOneSymmetric. The check covers the forward pass of the depth-8 network; it does not cover training, nor the depth-56 networks.
 
 \subsection{Baselines, indicators and our additions}\label{sec:additions}
-\paragraph{Default baselines.} The paper uses scikit-learn's \texttt{SVC} and \texttt{RandomForestClassifier} ``with their default configurations'' and an MLP with four hidden layers (Sec.~5.1). The baseline code is not part of the release. We re-ran the three as follows: RF and SVC at library defaults, SVC on standardised integer codes, and a scikit-learn MLP with four hidden layers of 128 units on integer codes (the paper's MLP is a Keras model). The paper does not state the baselines' input encoding or the MLP's width; we chose the encoding that reproduces its RF and SVM figures (Table~\ref{tab:repro}). We call these the \emph{default} baselines.
-\paragraph{Tuned baselines.} RF, gradient boosting (GB, scikit-learn's \texttt{HistGradientBoostingClassifier}), MLP and SVM (RBF kernel), each with 12 configurations compared on a 20\% validation split of the training data and then refit on all of it. The MLP and SVM take one-hot inputs; RF and GB take integer codes.
-\paragraph{Equality indicators.} For every pair of a visible user field $i$ and a visible resource field $j$, one binary feature that is 1 when the two values are equal: 64 features. They are generic. They do not say which pair any rule uses, and they use only the inputs. \emph{Default + indicators} and \emph{tuned + indicators} mean the default or tuned baseline with these 64 features added (for the default SVM they are standardised with the integer codes).
-\paragraph{ResNet with a hidden layer.} The authors' network ends in a pooled 64-dimensional vector and one linear layer with sigmoid outputs. For the ResNet with indicators we concatenate the indicators to the pooled vector. For the \emph{hidden-layer} variant we insert one layer of 128 ReLU units before the output layer, with or without the indicators. Nothing else changes.
+\paragraph{Default baselines.} The paper uses scikit-learn's \texttt{SVC} and \texttt{RandomForestClassifier} ``with their default configurations'' and an MLP model with four hidden layers (Sec.~5.1). The baseline code is not part of the release. We re-ran the three as follows: the RF and SVC models at library defaults, the SVC model on standardised integer codes, and a scikit-learn MLP model with four hidden layers of 128 units on integer codes (the paper's MLP model is written in Keras). The paper does not state the baselines' input encoding or the width of its MLP model; we chose the encoding that reproduces its figures for the RF and SVM models (Table~\ref{tab:repro}). We call these the \emph{default} baselines.
+
+Our default MLP model scores above the published one (Table~\ref{tab:repro}), and we could not find out why. We tried \probeSettings{} more settings of an MLP model that follows the Keras defaults: four widths and three training lengths, on one seed. None is within \reproTol{} of the published F1 on more than \probeBestWithin{} of the eight datasets. The narrowest networks and the briefest training fall below the published values on average, and the wider, longer-trained ones lie above. The difference may therefore lie in the training budget, but no setting that we tried gives the published values.
+\paragraph{Default baselines with one-hot input.} The default MLP and SVM models once more, with every setting unchanged, on the one-hot grid that the ResNet model reads (flattened for the MLP model; not standardised, because every input is 0 or 1). They separate the encoding from the search. The random forest model takes integer codes in every configuration.
+\paragraph{Tuned baselines.} RF, gradient boosting (GB, scikit-learn's \texttt{HistGradientBoostingClassifier}), MLP and SVM (RBF kernel) models, each with 12 configurations compared on a 20\% validation split of the training data and then refit on all of it. The MLP and SVM models take one-hot inputs; the RF and GB models take integer codes.
+\paragraph{Tuned ResNet model.} The authors' ResNet model with the budget of the tuned baselines: 12 configurations, from depth 8, 20 or 56, initial learning rate 0.001 or 0.0003, and L2 penalty 0.0001 or 0.001 on the convolution kernels, with the rest of the recipe as released. The configuration is chosen once per dataset, on a 20\% validation split of the training file, and refit on all of it with five seeds (Appendix~\ref{sec:search}). The baselines repeat their search for every seed.
+\paragraph{Equality indicators.} For every pair of a visible user field $i$ and a visible resource field $j$, one binary feature that is 1 when the two values are equal: 64 features. They are generic. They do not say which pair any rule uses, and they use only the inputs. \emph{Default + indicators} and \emph{tuned + indicators} mean the default or tuned baseline with these 64 features added (for the default SVM model they are standardised with the integer codes).
+\paragraph{ResNet model with a hidden layer.} The authors' network ends in a pooled 64-dimensional vector and one linear layer with sigmoid outputs. For the ResNet model with indicators we concatenate the indicators to the pooled vector. For the \emph{hidden-layer} variant we insert one layer of 128 ReLU units before the output layer, with or without the indicators. Nothing else changes.
 
 \subsection{Seeds and tests}\label{sec:tests}
-Every model is run with five seeds on each dataset on the authors' split, and with three split seeds on the hold-out splits of Section~\ref{sec:arch}. Figures show the mean over seeds, with the standard deviation over seeds as error bars. As in the original paper, we test differences with a paired $t$-test, with $p<0.05$ taken as significant (the original does not say what its test is paired over). Our pairing is over the eight datasets, using each dataset's mean over seeds.
+Every model is run with five seeds on each dataset on the authors' split, and with three split seeds on the hold-out splits of Section~\ref{sec:arch}. Figures show the mean over seeds, with the standard deviation over seeds as error bars. As in the original paper, we test differences with a paired $t$-test, with $p<0.05$ taken as significant (the original does not say what its test is paired over). Our pairing is over the eight datasets, using each dataset's mean over seeds. On the authors' split the test file is the same for every seed, so the spread over seeds does not include the variation that a different test set would add.
 
 \begin{table}[t]
 \centering\footnotesize
 \input{generated/tab_reproduction.tex}
-\caption{Our runs against the F1 values read off the figures of \cite{nobi2022} (resolution about 0.015). Bold: more than \reproTol{} apart. \reproWithin{} of \reproCells{} cells are within \reproTol{}. The four MLP cells outside the tolerance are higher in our runs; the paper does not give the MLP's width or input. Our ResNet on 28k is below the published value, and we have no explanation for it.}
+\caption{Our runs against the F1 values read off the figures of \cite{nobi2022} (resolution about 0.015). Bold: more than \reproTol{} apart. \reproWithin{} of \reproCells{} cells are within \reproTol{}. The four MLP cells outside the tolerance are higher in our runs; the paper does not give the width or input of its MLP model. Our ResNet model on 28k is below the published value, and we have no explanation for it.}
 \label{tab:repro}
 \end{table}
 
-\section{Q1: does the advantage depend on the baselines' configuration?}\label{sec:baselines}
+\section{Q1: does the advantage depend on how the baselines were set up?}\label{sec:baselines}
 
 \subsection{Result}
-The ordering of the published comparison reproduces: the ResNet has F1 \fResnet{}, against \fRfTheirs{} for RF, \fMlpRawTheirs{} for MLP and \fSvmTheirs{} for SVM (Table~\ref{tab:ladder}; Figure~\ref{fig:ladder}). Tuning with one-hot inputs changes the picture. The MLP rises to \fMlpTuned{} and the SVM to \fSvmTuned{}; gradient boosting reaches \fGbTuned{}. The ResNet's lead over these three is \dMlpTuned{}, \dSvmTuned{} and \dGbTuned{}, with $p$ of \pMlpTuned{}, \pSvmTuned{} and \pGbTuned{}. A tuned RF reaches only \fRfTuned{}; the ResNet's lead of \dRfTuned{} is significant ($p=\pRfTuned$).
+The comparison has four cells: the baselines and the ResNet model, each as the original paper configures them or after a search. Table~\ref{tab:ladder} and Figure~\ref{fig:ladder} set every baseline against the authors' ResNet model. Table~\ref{tab:tuned} sets it against the tuned ResNet model.
 
-Each tuned RF, MLP and SVM is above its default version in \seedOrderConfig{}. The standard deviation over seeds of the ResNet's mean F1 is \seedSdResnet{}. Figure~\ref{fig:ladder} and Table~\ref{tab:ladder} also contain the baselines with the indicators, which Section~\ref{sec:labels} discusses.
+\paragraph{The published ordering reproduces.} With the default baselines the ResNet model is first and the random forest model second. The MLP and SVM models are far behind, by \dMlpRawTheirsPt{} and \dSvmTheirsPt{} points (Table~\ref{tab:ladder}).
+
+\paragraph{Most of that gap is the input.} We give the default MLP and SVM models the one-hot grid that the ResNet model reads, and we change nothing else. That alone removes \gapClosedMlp\% of the gap to the MLP model and \gapClosedSvm\% of the gap to the SVM model. What is left of the gap to the MLP model is not significant; what is left of the gap to the SVM model still is. So the large published gaps to these two models measure the input that the models were given, and not what the model families can do.
+
+\paragraph{A search for the baselines adds little.} After a search, the MLP, SVM and gradient boosting models are each within one point of the authors' ResNet model, and none of the three differences is significant (Table~\ref{tab:ladder}). The random forest model is the exception. Tuning hardly moves it, and the ResNet model stays \dRfTunedPt{} points ahead. Section~\ref{sec:benchmark} returns to that gap.
+
+\paragraph{The same search adds little for the ResNet model.} It raises F1 by \vTunedVsResnetPt{} points, which is not significant. On \searchSameN{} of the eight datasets it keeps the authors' own configuration (Appendix~\ref{sec:search}). So the authors had already set their network close to the best that this search finds.
+
+\paragraph{With both sides tuned, a small lead remains.} The tuned ResNet model leads the MLP, gradient boosting and SVM models by under one point each, and the random forest model by \tdRfTunedPt{} points (Table~\ref{tab:tuned}). The lead is just significant against the SVM model, and just not significant against the MLP and gradient boosting models. We therefore read it as a small lead, and not as a line between an effect and none.
+
+The seed changes little. Each tuned RF, MLP and SVM model is above its default version with integer codes in \seedOrderConfig{}. The ResNet model's mean F1 varies over seeds with a standard deviation of about \seedSdResnetPt{} points, which is small against the gaps above. Figure~\ref{fig:ladder} and Table~\ref{tab:ladder} also contain the baselines with the indicators, which Section~\ref{sec:benchmark} discusses.
 
 \begin{figure}[t]
 \centering
 \input{generated/fig_ladder.tex}
-\caption{F1 of every model on the authors' split. The dashed line marks the authors' ResNet. Error bars are the standard deviation over five seeds and are mostly smaller than the markers. The underlying numbers are in Table~\ref{tab:ladder} and Appendix~A.}
+\caption{F1 of every model on the authors' split. The dashed line marks the authors' ResNet model. The horizontal line through a marker is the standard deviation over five seeds; for most models it is shorter than the marker and hidden behind it. The underlying numbers are in Table~\ref{tab:ladder} and Appendix~A.}
 \label{fig:ladder}
 \end{figure}
 
 \begin{table}[t]
 \centering\footnotesize
 \input{generated/tab_ladder.tex}
-\caption{The authors' ResNet minus each baseline (F1, mean over the eight datasets). \emph{Datasets won}: datasets on which the ResNet is higher. $p$: paired $t$-test over the datasets. }
+\caption{The authors' ResNet model minus each baseline (F1, mean over the eight datasets). \emph{Datasets won}: datasets on which the ResNet model is higher. $p$: paired $t$-test over the datasets. Bold: the baseline is ahead of the ResNet model. A star marks a difference that is significant ($p<0.05$).}
 \label{tab:ladder}
 \end{table}
 
+\begin{table}[t]
+\centering\footnotesize
+\input{generated/tab_tuned.tex}
+\caption{The tuned ResNet model minus each model (F1, mean over the eight datasets). \emph{Datasets won}: datasets on which the tuned ResNet model is higher. $p$: paired $t$-test over the datasets. The default models with one-hot input are not tuned. Bold: the baseline is ahead of the tuned ResNet model. A star marks a difference that is significant ($p<0.05$).}
+\label{tab:tuned}
+\end{table}
+
 \subsection{Explanation}
-Between the default and the tuned MLP and SVM two things change together: the input (integer codes become one-hot vectors) and the settings (12 configurations instead of one). With integer codes a model sees an ordering of categories that carries no meaning, which can matter for an RBF-kernel SVM and a small MLP and matters less for trees. That fits the pattern, RF changing least, but we did not test it, and we do not separate encoding from tuning.
+With integer codes a model sees an ordering of categories that carries no meaning. That matters for an RBF-kernel SVM model and an MLP model and matters less for tree models. The one-hot runs bear this out: the encoding alone gives the MLP and SVM models nearly all of their gain, and the random forest model, which keeps integer codes, changes least. The original paper does not state the encoding of its baselines; integer codes are the encoding that reproduces its figures for the RF and SVM models (Section~\ref{sec:additions}).
 
 \subsection{What this does not show}
-The ResNet is not tuned in this comparison. It is the authors' recipe as released, with the one change of Section~\ref{sec:arch}. Our default MLP is also above the published one by more than the tolerance in four cells of Table~\ref{tab:repro} (\reproMlpGap{} on average over the eight datasets), so the published MLP gap is larger than the one in Table~\ref{tab:ladder}.
+The two searches are not identical. The baselines repeat theirs for every seed. The search for the ResNet model is done once per dataset, because one fit costs far more, and it covers depth, learning rate and penalty only. Our default MLP model is also stronger than the published one, by \reproMlpGapPt{} points on average (Table~\ref{tab:repro}), and we could not reproduce the published values (Section~\ref{sec:additions}). The published gap to the MLP model is therefore larger than the one in Table~\ref{tab:ladder}.
 
-\paragraph{Conclusion.} The published ordering reproduces with the default baselines, but it does not survive a change of baseline configuration: with one-hot inputs and a small search the MLP, SVM and gradient boosting are not significantly different from the ResNet (differences up to \dSvmTunedU{}). Only the random forest stays behind (\dRfTuned{}, $p=\pRfTuned$). So most of the published gap to the MLP and SVM reflects how those baselines were configured; the remaining gap to the random forest is taken up in Section~\ref{sec:labels}.
+\paragraph{Conclusion.} The published ordering reproduces with the default baselines. The size of the gaps does not hold once the baselines are set up like the ResNet model. One-hot input alone removes more than nine tenths of the gap to the MLP and SVM models, and a search on both sides changes little after that. With both sides tuned, the ResNet model keeps a lead of under one point over the MLP, SVM and gradient boosting models, at the edge of significance. So the large published gaps reflect how the baselines were set up. Only the random forest model stays clearly behind, by \tdRfTunedPt{} points, and Section~\ref{sec:benchmark} shows what closes that gap.
 
-\section{Q2: does the advantage depend on the structure of the labels?}\label{sec:labels}
+\section{Q2: does the advantage depend on how the benchmark was generated?}\label{sec:benchmark}
 
 \subsection{Premise}
 The authors' generator builds labels from rules of the form $\langle$user attributes, resource attributes, operation, constraint$\rangle$. Their example is a rule whose constraint is \texttt{department=department}: ``A user will be authorized to operate on a resource if the user satisfies the UAE, the resource satisfies the RAE, and both the user and resource satisfy the constraint'' (Sec.~4.1). So, for rules of this kind, the label of a request depends on whether an attribute of the user equals an attribute of the resource. A model that sees the two columns separately has to learn this equality value by value.
 
-\subsection{Result}
-We add the 64 equality indicators of Section~\ref{sec:additions} to the default baselines and to the tuned baselines. F1 rises for every family on all eight datasets, with and without tuning (Table~\ref{tab:gain}), and in \seedOrderIndicators{}: by \gainDefRfU{} (default RF), \gainDefMlpU{} (default MLP) and \gainDefSvmU{} (default SVM), and by \gainRfU{} (RF), \gainGbU{} (GB), \gainMlpU{} (MLP) and \gainSvmU{} (SVM) after tuning.
+The data files show how regular the benchmark is. For each tuple we count the attributes on which the user and the resource hold the same value, over all metadata, and call each one a \emph{match}. In every dataset a tuple that grants an operation has at least $k$ matches, where $k$ depends on the dataset, and \structBelowK{} of the \structGranting{} granting tuples have fewer (Table~\ref{tab:structure}). The generator is not released, so this is an observation about the data and not a statement of how the labels were made. A model does not see all of these attributes on the six larger datasets: the released code shows it eight attributes per side, and only some attributes are visible for both the user and the resource.
 
-Compared with the authors' ResNet (Table~\ref{tab:ladder}), the default RF with indicators is not significantly different (\dRfTheirsEq{}, $p=\pRfTheirsEq$): for the paper's own random forest the indicators alone remove the ResNet's lead. The default MLP and SVM improve a great deal but stay behind the ResNet, by \dMlpRawTheirsEqU{} ($p=\pMlpRawTheirsEq$) and \dSvmTheirsEqU{} ($p=\pSvmTheirsEq$): for them the encoding and tuning matter as well. With tuning and indicators every family is above the ResNet, by \dRfTunedEqU{} (RF), \dMlpTunedEqU{} (MLP), \dSvmTunedEqU{} (SVM) and \dGbTunedEqU{} (GB). All four differences are significant ($p=\pRfTunedEq$, \pMlpTunedEq, \pSvmTunedEq{} and \pGbTunedEq{} for RF, MLP, SVM and GB).
+The tuples that deny every operation sit on a few resources (Table~\ref{tab:structure}). In every dataset at least \structIffMin\% of all tuples obey one rule: a tuple denies everything exactly when its resource is one of these. The same statement about users holds for at most \structUserIffMax\% of the tuples. So the labels follow simple regularities, and the first of them is a comparison between user and resource attributes.
+
+\begin{table}[t]
+\centering\footnotesize
+\input{generated/tab_structure.tex}
+\caption{Regularities in the benchmark, from the data files alone (train and test file together). \emph{Metadata}: attributes per side. \emph{Visible}: attributes that the released code shows a model for both the user and the resource. \emph{Granting}: tuples that grant at least one operation. $k$: the fewest matches among them. \emph{Below $k$}: granting tuples with fewer matches. \emph{Deny-all}: tuples that deny every operation. \emph{Resources}: the resources that carry them. \emph{Explained}: share of all tuples for which denying everything coincides with having one of these resources.}
+\label{tab:structure}
+\end{table}
+
+\subsection{Result}
+We add the 64 equality indicators of Section~\ref{sec:additions} to the default baselines and to the tuned baselines.
+
+\paragraph{The indicators help every classical model.} F1 rises for every family on all eight datasets, with and without tuning, and in \seedOrderIndicators{} (Table~\ref{tab:gain}). The default MLP and SVM models gain most, up to \gainDefSvmPt{} points. All other gains lie between \gainMlpPt{} and \gainRfPt{} points. A feature that only says whether two values are equal should not help this much, unless the labels depend on such comparisons and the models cannot form them easily on their own.
+
+\paragraph{With the indicators, the paper's own random forest model matches the ResNet model.} The default random forest model with indicators is not significantly different from the authors' ResNet model (Table~\ref{tab:ladder}). For this baseline the indicators alone remove the lead. The default MLP and SVM models gain a great deal but stay \dMlpRawTheirsEqPt{} and \dSvmTheirsEqPt{} points behind, because they still read integer codes. With one-hot input and the indicators, and still no tuning, the MLP model matches the authors' ResNet model and the SVM model is ahead of it on all eight datasets.
+
+\paragraph{With tuning as well, the classical models are ahead.} With tuning and indicators, all four families are significantly ahead of the authors' ResNet model (Table~\ref{tab:ladder}). Against the tuned ResNet model, the gradient boosting and SVM models stay significantly ahead, by \tdGbTunedEqPt{} and \tdSvmTunedEqPt{} points (Table~\ref{tab:tuned}). The random forest and MLP models are also ahead of it, but not significantly. So once the classical models can see the comparison, the ResNet model's lead is gone, and for two families it is reversed.
 
 \begin{table}[t]
 \centering\footnotesize
 \input{generated/tab_gain.tex}
-\caption{F1 (mean over eight datasets) of each family in the default and in the tuned configuration, with and without the 64 equality indicators. GB has no default configuration in the original paper.}
+\caption{F1 (mean over eight datasets) of each family in the default configuration, in the default configuration with one-hot input, and in the tuned configuration, with and without the 64 equality indicators. The random forest model keeps integer codes throughout, and the GB model has no default configuration in the original paper. Bold: at or above the authors' ResNet model (\fResnet).}
 \label{tab:gain}
 \end{table}
 
-Adding the same indicators to the authors' ResNet (concatenated to the pooled vector before its linear output layer) changes F1 by \vIndicatorsOnResnet{} ($p=\vpIndicatorsOnResnet$). That shows this fusion does not help; it does not show whether the network already represents the relation. Section~\ref{sec:arch} returns to this.
+\paragraph{The same indicators do not help the authors' ResNet model.} We concatenate them to the pooled vector before its linear output layer. Its F1 does not change significantly (Table~\ref{tab:head}). That shows this way of adding them does not help. It does not show whether the network already represents the comparison; Section~\ref{sec:arch} returns to this.
 
-\subsection{A control without equality structure}\label{sec:control}
-The released repository also contains the Kaggle Amazon access data, \emph{amazon1}: \nAmazonTuples{} tuples (\nAmazonTrain{} train, \nAmazonTest{} test) with eight user fields, one resource field (an identifier) and one operation; the test file is \amPosRate\% allows. There are no user-resource attribute pairs for the indicators to compare, and the labels were not generated by rules of the kind above. We do not use the DLBAC paper's UCI dataset, which is not part of the released repository, or amazon2 and amazon3, which are augmented versions of amazon1. The released script reads only the synthetic format (four operations, one-hot input), so for amazon1 we follow the paper's text: ``Amazon dataset's metadata values are too sparse, and we use binary encoding for them'' (Sec.~4.3). We write the rank of each value among the values of its field in binary, and train the ResNet with the same recipe (depth 8, 60 epochs). The default RF, SVM and MLP take the raw Kaggle identifiers as integer codes (standardised for the SVM); the tuned RF and GB take the same codes and the tuned MLP the flattened binary grid; none has indicators. Every model has five seeds.
+\subsection{A control on real-world data}\label{sec:control}
+The released repository also contains the Kaggle Amazon access data, \emph{amazon1}: \nAmazonTuples{} tuples (\nAmazonTrain{} train, \nAmazonTest{} test) with eight user fields, one resource field (an identifier) and one operation; the test file is \amPosRate\% allows. There are no user-resource attribute pairs for the indicators to compare, and the labels were not generated by rules of the kind above. We do not use the DLBAC paper's UCI dataset, which is not part of the released repository, or amazon2 and amazon3, which are augmented versions of amazon1. The released script reads only the synthetic format (four operations, one-hot input), so for amazon1 we follow the paper's text: ``Amazon dataset's metadata values are too sparse, and we use binary encoding for them'' (Sec.~4.3). We write the rank of each value among the values of its field in binary, and train the ResNet model with the same recipe (depth 8, 60 epochs). The default RF, SVM and MLP models take the raw Kaggle identifiers as integer codes (standardised for the SVM model); the tuned RF and GB models take the same codes and the tuned MLP model the flattened binary grid; none has indicators. Every model has five seeds.
 
-F1 is uninformative on this dataset: because the test file is \amPosRate\% allows, a classifier that allows every request scores \amAllAllowFOne{} (Table~\ref{tab:amazon}). The published F1 values of the SVM and the MLP (0.970) are at that level, and in our runs both predict allow for almost every request. We therefore also report the false-positive rate and the area under the ROC curve (AUC). The ResNet's AUC (\amResnetAuc) is below that of the default random forest (\amRfTheirsAuc), the tuned random forest (\amRfTunedAuc) and the tuned gradient boosting (\amGbTunedAuc), and above that of the tuned MLP (\amMlpTunedAuc). The ResNet's false-positive rate (\amResnetFpr) is lower than that of the other models, at a lower true-positive rate; the threshold-free AUC is lower. On this dataset the ResNet therefore shows no advantage over tree-based models in F1 or AUC. The authors make a similar remark: ``the performance advantages of'' DLBAC ``are not apparent in the Amazon datasets'' (Sec.~5.2.1).
+F1 says little on this dataset. Because almost every request in the test file is an allow, a classifier that allows every request scores about as high as every model (Table~\ref{tab:amazon}). The published F1 values of the SVM and MLP models are at that level, and in our runs both predict allow for almost every request. We therefore also report the false-positive rate and the area under the ROC curve (AUC).
+
+The ResNet model's AUC is below that of the default random forest model, the tuned random forest model and the tuned gradient boosting model, and above that of the tuned MLP model (Table~\ref{tab:amazon}). Its false-positive rate is the lowest, at a lower true-positive rate. So on this dataset the ResNet model shows no advantage over tree-based models in F1 or AUC. The authors make a similar remark: ``the performance advantages of'' DLBAC ``are not apparent in the Amazon datasets'' (Sec.~5.2.1).
 
 \begin{table}[t]
 \centering\footnotesize
 \input{generated/tab_amazon.tex}
-\caption{amazon1 on the authors' split (mean over five seeds). \emph{Published F1}: read off the figures of \cite{nobi2022}. \emph{All-allow}: a classifier that allows every request. AUC is not defined for the SVM (hard decisions) and is averaged over the seeds in which a model outputs more than two distinct values (two of five for the default MLP, which allows nearly everything). Published F1 values are read off figures (resolution about 0.015).}
+\caption{amazon1 on the authors' split (mean over five seeds). \emph{Published F1}: read off the figures of \cite{nobi2022} (resolution about 0.015). \emph{All-allow}: a classifier that allows every request. AUC is not defined for the SVM model (hard decisions) and is averaged over the seeds in which a model outputs more than two distinct values (two of five for the default MLP model, which allows nearly everything). Bold: the best F1 and the best AUC.}
 \label{tab:amazon}
 \end{table}
 
 \subsection{The split}
-On the authors' split, \overlapMin\% to \overlapMax\% of the test tuples (depending on the dataset) involve a user and a resource that both occur in the training file. The other \unseenMin\% to \unseenMax\% involve an unseen user or resource, so the split measures mostly how well a model handles known users and known resources and tests unseen ones only weakly. Section~\ref{sec:arch} uses a different split for that.
+On the authors' split, \overlapMin\% to \overlapMax\% of the test tuples, depending on the dataset, involve a user and a resource that both occur in the training file. So the split measures mostly how well a model handles known users and known resources, and it tests unseen ones only weakly. Section~\ref{sec:arch} uses a different split for that.
 
-\paragraph{Conclusion.} The benchmark's rules include constraints that compare user and resource attributes, and the ResNet's lead is consistent with that. Generic equality indicators raise every classical family on all eight datasets, remove the ResNet's lead over the paper's default random forest, and put each tuned family above the authors' ResNet (significantly, $p<0.05$ for each); the default MLP and SVM need the encoding and tuning of Section~\ref{sec:baselines} as well. On amazon1, where there are no such constraints, the ResNet has no advantage over tree-based models in F1 or AUC, although amazon1 differs from the synthetic data in other ways too. The ResNet's lead on the synthetic benchmark is therefore consistent with its dependence on how well a model can express user-resource equality. The authors' split also tests generalisation to unseen entities only weakly; Section~\ref{sec:arch} does it directly.
+\paragraph{Conclusion.} The benchmark's rules compare user and resource attributes. The ResNet model's lead over a classical model disappears when that model reads the same input and can see the comparison. With generic equality indicators, the paper's own random forest model matches the authors' ResNet model without tuning, and every tuned family is significantly ahead of it. Against the tuned ResNet model, the gradient boosting and SVM models stay significantly ahead, and the random forest and MLP models match it. The default MLP and SVM models need the one-hot input of Section~\ref{sec:baselines} as well. On amazon1, where there are no such rules, the ResNet model has no advantage over tree-based models. We read this as evidence that the published advantage is tied to how the benchmark was generated: it measures how well a model can express that an attribute of the user equals an attribute of the resource. amazon1 differs from the synthetic data in other ways too, so the control supports this reading and does not prove it.
 
 \section{Q3: does the advantage come from the architecture?}\label{sec:arch}
 
-\subsection{Against relation-blind models}
-Without indicators, the ResNet is not significantly different from tuned MLP, SVM and GB (Table~\ref{tab:ladder}). On raw metadata the architecture is therefore not clearly stronger than these models, and it is ahead of a tuned RF by \dRfTuned{} ($p=\pRfTuned$).
+\subsection{Against models without the indicators}
+Without indicators and with both sides tuned, the ResNet model leads the MLP, gradient boosting and SVM models by under one point each, and the random forest model by \tdRfTunedPt{} points (Table~\ref{tab:tuned}). So on raw metadata the architecture is somewhat stronger than these models. This is the part of the published advantage that can be credited to the network, and it is small.
 
 \subsection{The output layer}
-The authors' network ends in one linear layer, a weighted sum of 64 pooled features. A label that needs several conditions to hold together (matching attributes, user conditions and resource conditions) is not a weighted sum of separate features unless the convolutional layers have already packed each combination into one feature. A hidden layer lets the output combine features itself. We test this with the hidden-layer variant of Section~\ref{sec:additions}. A hidden layer raises F1 from \fResnet{} to \fResnetHead{}, by \vHeadVsResnet{} on \vwHeadVsResnet{} of 8 datasets ($p$ \vpHeadVsResnet); with the indicators on both sides the gain is \vHeadEqVsEq{} on \vwHeadEqVsEq{} of 8. Adding the 64 indicators on top changes it by \vIndicatorsOnHeadU{} to four decimals ($p=\vpIndicatorsOnHead$): with a hidden layer the network does not need them (Table~\ref{tab:head}).
+The authors' network ends in one linear layer, a weighted sum of 64 pooled features. A label that needs several conditions to hold together (matching attributes, user conditions and resource conditions) is not a weighted sum of separate features unless the convolutional layers have already packed each combination into one feature. A hidden layer lets the output combine features itself. We test this with the hidden-layer variant of Section~\ref{sec:additions}.
+
+\paragraph{One hidden layer adds more than the search does.} It raises F1 by \vHeadVsResnetPt{} points, on \vwHeadVsResnet{} of the 8 datasets (Table~\ref{tab:head}). With the authors' settings otherwise, the hidden-layer ResNet model is \vHeadVsTunedPt{} points above the tuned one. So the network as released was limited by its output layer more than by its settings.
+
+\paragraph{With the hidden layer the network does not need the indicators.} Adding the 64 indicators on top does not change its F1 (Table~\ref{tab:head}). On the authors' split this suggests that the convolutional layers already carry what the indicators provide, and that the authors' linear output layer cannot use it.
 
 \begin{table}[t]
 \centering\footnotesize
@@ -190,73 +233,103 @@ The authors' network ends in one linear layer, a weighted sum of 64 pooled featu
 \toprule
 Comparison & Difference & Datasets won & $p$ \\
 \midrule
-ResNet + hidden layer, minus ResNet & \vHeadVsResnet & \vwHeadVsResnet{} of 8 & \vpHeadVsResnet \\
-\; with indicators, minus without (hidden layer) & \vIndicatorsOnHead & \vwIndicatorsOnHead{} of 8 & \vpIndicatorsOnHead \\
-\; with indicators, minus without (authors' head) & \vIndicatorsOnResnet & \vwIndicatorsOnResnet{} of 8 & \vpIndicatorsOnResnet \\
-ResNet + hidden layer + indicators, minus ResNet + indicators & \vHeadEqVsEq & \vwHeadEqVsEq{} of 8 & \vpHeadEqVsEq \\
+ResNet + hidden layer, minus ResNet & \vHeadVsResnet\vsHeadVsResnet & \vwHeadVsResnet{} of 8 & \vpHeadVsResnet \\
+\; with indicators, minus without (hidden layer) & \vIndicatorsOnHead\vsIndicatorsOnHead & \vwIndicatorsOnHead{} of 8 & \vpIndicatorsOnHead \\
+\; with indicators, minus without (authors' head) & \vIndicatorsOnResnet\vsIndicatorsOnResnet & \vwIndicatorsOnResnet{} of 8 & \vpIndicatorsOnResnet \\
+ResNet + hidden layer + indicators, minus ResNet + indicators & \vHeadEqVsEq\vsHeadEqVsEq & \vwHeadEqVsEq{} of 8 & \vpHeadEqVsEq \\
 \midrule
-ResNet + hidden layer, minus RF + indicators & \vHeadVsRfEq & \vwHeadVsRfEq{} of 8 & \vpHeadVsRfEq \\
-ResNet + hidden layer, minus MLP + indicators & \vHeadVsMlpEq & \vwHeadVsMlpEq{} of 8 & \vpHeadVsMlpEq \\
-ResNet + hidden layer, minus GB + indicators & \vHeadVsGbEq & \vwHeadVsGbEq{} of 8 & \vpHeadVsGbEq \\
-ResNet + hidden layer, minus SVM + indicators & \vHeadVsSvmEq & \vwHeadVsSvmEq{} of 8 & \vpHeadVsSvmEq \\
+ResNet + hidden layer, minus RF + indicators & \vbHeadVsRfEq\vsHeadVsRfEq & \vwHeadVsRfEq{} of 8 & \vpHeadVsRfEq \\
+ResNet + hidden layer, minus MLP + indicators & \vbHeadVsMlpEq\vsHeadVsMlpEq & \vwHeadVsMlpEq{} of 8 & \vpHeadVsMlpEq \\
+ResNet + hidden layer, minus GB + indicators & \vbHeadVsGbEq\vsHeadVsGbEq & \vwHeadVsGbEq{} of 8 & \vpHeadVsGbEq \\
+ResNet + hidden layer, minus SVM + indicators & \vbHeadVsSvmEq\vsHeadVsSvmEq & \vwHeadVsSvmEq{} of 8 & \vpHeadVsSvmEq \\
 \bottomrule
 \end{tabular}
-\caption{The hidden-layer ResNet (F1 differences; paired $t$-test over the eight datasets). The tuned classical models in the lower block are those with indicators.}
+\caption{The hidden-layer ResNet model (F1 differences; paired $t$-test over the eight datasets). The upper block compares versions of the ResNet model with each other. The lower block compares the hidden-layer ResNet model with the tuned classical models that have indicators. A star marks a difference that is significant ($p<0.05$). Bold, in the lower block, marks a classical model that is ahead of the hidden-layer ResNet model; the upper block has no classical model, so nothing is bold there.}
 \label{tab:head}
 \end{table}
 
-On the authors' split, the hidden-layer ResNet is not significantly different from the equality-aware MLP and RF, below the equality-aware SVM, and below GB by a difference that is not significant (lower block of Table~\ref{tab:head}). So one change to the output layer moves the ResNet from behind all four equality-aware families to not significantly different from two of them. On held-out users and resources it does not (next subsection).
+\paragraph{On the authors' split it catches up with two of the four families.} The hidden-layer ResNet model matches the MLP and random forest models with indicators. It trails the gradient boosting model with indicators by a difference that is not significant, and it stays significantly below the SVM model with indicators (lower block of Table~\ref{tab:head}). The authors' ResNet model was significantly behind all four. On held-out users and resources the hidden layer does not close the gap (next subsection).
 
-\paragraph{Explanation, and its limit.} On the authors' split the result suggests that the convolutional layers already carry what the indicators provide, and that the authors' linear output layer cannot use it. The hidden layer adds depth, parameters and non-linearity at once. We did not run a control that adds parameters without non-linearity, so we do not say which of the three matters.
+\paragraph{The limit of this test.} The hidden layer adds depth, parameters and non-linearity at once. We did not run a control that adds parameters without non-linearity, so we do not say which of the three matters.
 
 \subsection{Users and resources held out of training}
-The paper states that policies or models with a higher F1 score ``can make more accurate access control decisions on users and resources with attributes not explicitly seen during the mining (or training) process'' (Sec.~5.1) and, in the introduction, that DLBAC generalises ``well to situations that were not seen during training time''. The authors' split tests this only weakly (Section~\ref{sec:labels}), so we built one. For each dataset we pool the authors' train and test files, hold out a random 20\% of the user ids and 20\% of the resource ids, and train on tuples whose user and resource are both kept, setting aside a random 15\% of those as a warm test set. The other test sets are \emph{user-cold} (held-out user, seen resource), \emph{resource-cold}, and \emph{both-cold}. We use three split seeds, which are also the model seeds.
+The paper states that policies or models with a higher F1 score ``can make more accurate access control decisions on users and resources with attributes not explicitly seen during the mining (or training) process'' (Sec.~5.1) and, in the introduction, that DLBAC generalises ``well to situations that were not seen during training time''. The authors' split tests this only weakly (Section~\ref{sec:benchmark}), so we built one that tests it. For each dataset we pool the authors' train and test files, hold out a random 20\% of the user ids and 20\% of the resource ids, and train on tuples whose user and resource are both kept. A random 15\% of those tuples are set aside as a warm test set. The other test sets are \emph{user-cold} (held-out user, seen resource), \emph{resource-cold}, and \emph{both-cold}. We use three split seeds, which are also the model seeds.
 
 \begin{table}[t]
 \centering\footnotesize
 \input{generated/tab_cold.tex}
-\caption{F1 on the hold-out splits (mean over eight datasets and three split seeds). Compare models within a column. A model's drop between columns reflects the entities and also the different tuples in each set, so compare drops across models rather than reading one drop as the effect of unseen entities.}
+\caption{F1 on the hold-out splits (mean over eight datasets and three split seeds). Compare models within a column. A model's drop between columns reflects the entities and also the different tuples in each set, so compare drops across models rather than reading one drop as the effect of unseen entities. Bold: the best value in each column.}
 \label{tab:cold}
 \end{table}
 
-Table~\ref{tab:cold} shows the result and Table~\ref{tab:coldcmp} the comparisons. Both unseen lowered F1 for every model. Tuned RF and SVM lose the most from the warm test set to the both-cold set (\dropRfTuned{} and \dropSvmTuned{}), GB (\dropGbTuned{}), the tuned MLP and the authors' ResNet (\dropMlpTuned{} and \dropResnet{}) and the hidden-layer ResNet (\dropResnetHead{}) less. RF, GB and MLP with indicators lose least (\dropRfTunedEq{}, \dropGbTunedEq{} and \dropMlpTunedEq{}); SVM with indicators loses \dropSvmTunedEq{}, about as much as the ResNets.
+\paragraph{With the indicators, every family loses less on unseen users and resources.} Every model scores lower on the both-cold set than on the warm set (Table~\ref{tab:cold}). The tuned random forest and SVM models lose most, \dropRfTunedPt{} and \dropSvmTunedPt{} points. The random forest, gradient boosting and MLP models with indicators lose least, under one point each, and the two ResNet models are in between. For each of the four families, the version with indicators loses less than the version without.
 
 \begin{table}[t]
-\centering\footnotesize
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
 \input{generated/tab_cold_cmp.tex}
-\caption{Differences in F1 on the hold-out splits (mean over eight datasets and three split seeds). In brackets: the paired $t$-test $p$ over the datasets.}
+\caption{Differences in F1 on the hold-out splits (mean over eight datasets and three split seeds). In brackets: the paired $t$-test $p$ over the datasets. Bold: the classical model is ahead of the ResNet model. A star marks a difference that is significant ($p<0.05$).}
 \label{tab:coldcmp}
 \end{table}
 
-The authors' ResNet is ahead of tuned RF on all three cold sets ($p\le\coldResRfPMax$) and of tuned SVM on two of them, and it is not significantly different from tuned GB and MLP. The equality-aware classical models are ahead of the authors' ResNet in every condition, by \cdSvmTunedEqUserColdU{} to \cdGbTunedEqBothColdU{} F1: all \coldAwareN{} comparisons are significant. The hidden-layer ResNet closes part of that gap but still trails the equality-aware RF, GB and MLP, by \chdGbTunedEqResourceColdU{} to \chdGbTunedEqBothColdU{} (all \coldHeadN{} comparisons are significant), and it is not significantly different from the equality-aware SVM.
+\paragraph{Classical models with the indicators lead on every cold set.} They are ahead of the authors' ResNet model by \cdSvmTunedEqUserColdPt{} to \cdGbTunedEqBothColdPt{} points, and all \coldAwareN{} comparisons are significant (Table~\ref{tab:coldcmp}). The hidden-layer ResNet model closes part of that gap. It still trails the random forest, gradient boosting and MLP models with indicators in all \coldHeadN{} comparisons, and it matches the SVM model with indicators.
 
-So on held-out ids we see no advantage specific to the architecture: the ResNet is ahead of some relation-blind models and not significantly different from others, and classical models that are given the relation are ahead of it. A limit: we hold out ids, not attribute values, so a held-out user can still share all its attribute values with training users. The paper's wording is about attributes not seen.
+\paragraph{Without the indicators the picture is mixed.} The authors' ResNet model is ahead of the tuned random forest model on all three cold sets and of the tuned SVM model on two of them. It matches the tuned gradient boosting and MLP models (Table~\ref{tab:coldcmp}).
 
-\paragraph{Conclusion.} As the authors configured it, the ResNet is not significantly different from the tuned MLP, SVM and GB and gains only \vIndicatorsOnResnetU{} F1 from the indicators. One hidden layer in its output head adds \vHeadVsResnetU{} F1 on all eight datasets (\vHeadEqVsEqU{} when both versions have the indicators) and, on the authors' split, takes it to \fResnetHead{}, a level not significantly different from the equality-aware MLP and RF (\fMlpTunedEq{} and \fRfTunedEq{}) and below the equality-aware GB and SVM (\fGbTunedEq{} and \fSvmTunedEq{}). On held-out users and resources it still trails the equality-aware RF, GB and MLP, and its advantage over relation-blind models appears only against RF and SVM. We therefore find no evidence of an architecture-specific advantage. We did not separate depth, parameters and non-linearity in the hidden-layer change.
+So on held-out users and resources we see no advantage that is specific to the architecture. The ResNet model is ahead of some models without indicators and matches others, and classical models that are given the comparison are ahead of it. A limit: we hold out ids, not attribute values, so a held-out user can still share all its attribute values with training users. The paper's wording is about attributes not seen. The authors' split does not test it either: in all eight datasets, every value of a visible attribute in the test file also occurs in that attribute in the training file.
 
-\section{Discussion and limits}
+\paragraph{Conclusion.} With both sides tuned and no indicators, the ResNet model leads the MLP, gradient boosting and SVM models by under one point, and the random forest model by \tdRfTunedPt{} points. That is the architecture's share of the published advantage, and it is small. One hidden layer in the output head adds more than the search does. On the authors' split it brings the network level with the MLP and random forest models with indicators. The gradient boosting and SVM models with indicators stay above it, the SVM model significantly. On held-out users and resources, the classical models with indicators lead the authors' ResNet model in every comparison, and three of the four lead the hidden-layer one. The advantage of the architecture is therefore small where it exists, and it does not extend to classical models that are given the comparison. We did not separate depth, parameters and non-linearity in the hidden-layer change, and the hold-out splits were not repeated with the tuned ResNet model.
 
-\paragraph{What the evidence supports.} On this benchmark the ResNet's lead reflects the default configuration of the baselines and the equality structure of the labels more than the architecture. The ResNet works from raw metadata and, with one change to its head, is on the authors' split not significantly different from the equality-aware MLP and random forest; on held-out users and resources it still trails them. What the evidence does not support, on this benchmark, is the statement that deep learning outperforms classical machine learning, taken as a statement about architecture.
+\section{Discussion and limits}\label{sec:discussion}
+
+Table~\ref{tab:claims} sets eight statements of the original paper against what we find. The paper makes further statements (on other network architectures, policy-mining baselines, distillation and interpretation) that we did not test.
+
+\begin{table}[tp]
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{0.5cm}p{6.3cm}p{0.9cm}p{0.7cm}p{6.2cm}@{}}
+\toprule
+ & Statement in \cite{nobi2022} & Sec. & Q & What we find \\
+\midrule
+1 & ``deep learning based algorithms generally perform better than traditional ML and MLP techniques'' & 5.1 & Q1, Q2 & True against the default baselines, mostly because of their input. With equal tuning the lead over the MLP, SVM and GB models is under one point. With indicators, a default RF model matches the ResNet model, and tuned GB and SVM models are ahead of it. \\
+2 & ``instances achieved the highest F1 score, while SVM and MLP performed the worst'' & 5.2.1 & Q1 & Reproduced with the default baselines. With one-hot input the MLP and SVM models are no longer the lowest, tuned or not. \\
+3 & improvements over the RF model ``are significant (for p-value < 0.05; paired T-test (not shown here))'' & 5.2.1 & Q1 & Reproduced for the default RF model over the pooled datasets (the per-dataset test is not repeated). Per-dataset leads on the six larger datasets are \rfLeadLargeMinU{} to \rfLeadLargeMaxU{} F1, against the ``0.03 to 0.09'' quoted there. \\
+4 & ``the lowest variation in its performance across the datasets'' & 5.2.1 & Q1 & Holds against the default baselines and the tuned models without indicators (standard deviation of the per-dataset F1: \spreadResnet{} for the ResNet model). Tuned GB, SVM and RF models with indicators vary less (\spreadGbTunedEq{} to \spreadRfTunedEq), and the tuned MLP model with indicators as much. \\
+5 & ``the performance advantages of'' DLBAC ``are not apparent in the Amazon datasets'' & 5.2.1 & Q2 & Agrees for amazon1: the ResNet model's AUC is below that of the tuned RF and GB models, and every model's F1 is close to the all-allow value. The UCI set, amazon2 and amazon3 are not used. \\
+6 & ``is more effective and robust than classical ML approaches, including MLP, for making accurate access decisions'' & 5.2.1 & Q1--Q3 & Holds against the default baselines. With equal tuning the lead over the MLP, SVM and GB models is under one point, and GB and SVM models with indicators are ahead. \\
+7 & ``generalizing well to situations that were not seen during training time'' & 1 & Q3 & On held-out ids the ResNet model is ahead of the tuned RF model and, on two of three sets, the tuned SVM model, and it matches the tuned GB and MLP models. Classical models with indicators are ahead of it on every cold set. Rule-mining baselines not run. \\
+8 & ``it obviates the need for attribute/role engineering, policy engineering, etc.'' & 8 & Q2, Q3 & The hidden-layer ResNet model needs no indicators (they add \vIndicatorsOnHeadU). The authors' ResNet model gains \vIndicatorsOnResnetU{} from them and trails the classical models that have them. \\
+\bottomrule
+\end{tabular}
+\caption{Statements of the original paper examined here. Quotations and section numbers are identical in the arXiv version and the CODASPY camera-ready version. A \emph{point} is 0.01 F1.}
+\label{tab:claims}
+\end{table}
+
+\paragraph{What the evidence supports.} On this benchmark the published lead of the ResNet model reflects the input given to the baselines and the way the benchmark was generated, more than the architecture. With the same input and the same search, its lead over the MLP, gradient boosting and SVM models is under one point. The ResNet model does work from raw metadata. With one change to its head it matches the MLP and random forest models with indicators on the authors' split, and on held-out users and resources it still trails them.
+
+\paragraph{What the evidence does not support.} It does not support, on this benchmark, the statement that deep learning outperforms classical machine learning, taken as a statement about architecture. Classical models that are given the comparison match the ResNet model or lead it.
+
+\paragraph{What follows for practice.} On data like this benchmark's, the input encoding and a set of pairwise equality features matter more than the choice between a deep network and a classical model. A reader who compares models for access decisions should give every model the same input and the same tuning budget before reading a gap as a property of the model.
 
 \paragraph{Limits.}
 \begin{itemize}[itemsep=2pt]
-\item One generator and eight datasets, with rules whose constraints compare user and resource attributes; real policies may differ. The only real-world control is amazon1, one dataset on which F1 is uninformative; it differs from the synthetic data in more than the absence of equality constraints (real access decisions, one operation, about 94\% allows), so it shows that the ResNet has no advantage there, not what causes its advantage on the synthetic data.
+\item One generator and eight datasets, with rules whose constraints compare user and resource attributes; real policies may differ. The only real-world control is amazon1, one dataset on which F1 says little. It differs from the synthetic data in more than the absence of equality constraints (real access decisions, one operation, about 94\% allows). It shows that the ResNet model has no advantage there, not what causes its advantage on the synthetic data.
 \item Where the published text and the released code differ (Section~\ref{sec:text-code}), we followed the code.
-\item Our reproduction is not exact: \reproWithin{} of \reproCells{} cells are within \reproTol{} (Table~\ref{tab:repro}). The baselines' input encodings are inferred, and we did not examine the paper's statement about the 28k dataset.
-\item The tuned classical models received a 12-configuration search and the ResNet none. MLP and SVM changed encoding and tuning together.
+\item Our reproduction is not exact: \reproWithin{} of \reproCells{} cells are within \reproTol{} (Table~\ref{tab:repro}). The baselines' input encodings are inferred, the published MLP model could not be reproduced, and we did not examine the paper's statement about the 28k dataset.
+\item The two searches differ: the baselines repeat theirs for every seed, and the search for the ResNet model is done once per dataset and covers depth, learning rate and penalty only. Three of its comparisons have $p$ between \tpSvmTuned{} and \tpGbTuned, so the 0.05 line should not be read as a boundary there. The hold-out splits were not repeated with the tuned ResNet model.
 \item The hidden layer changes depth, parameters and non-linearity together. We did not run a linear two-layer control.
-\item The hold-out splits remove ids, not attribute values. \emph{Not significantly different} is not equality: with eight datasets the tests have limited power.
+\item The hold-out splits remove ids, not attribute values.
+\item A \emph{match} is not equality: with eight datasets the tests have limited power.
 \item Not tested: policy-mining baselines, other network architectures, the depth-56 networks against the authors' weights, distillation, interpretation methods.
 \end{itemize}
 
-\paragraph{Other work.} To our knowledge, a few papers compare DLBAC-style networks with tree models. Lan et al.\ \cite{lan2024} report DLBAC ahead of XGBoost on six of the eight synthetic datasets and behind on the two smallest (values read from a figure). Tyagi et al.\ \cite{tyagi2024} report XGBoost above a ResNet on all eight synthetic datasets, with a different split and encoding, and on amazon1 an F1 of 0.9720 for XGBoost, 0.9732 for a random forest and 0.9696 for a ResNet. Llamas et al.\ \cite{llamas2025} report a random forest above a ResNet on the Kaggle Amazon data, with oversampling of the deny class and a ResNet of depth 10, and Bui and Panda \cite{bui2025} report tree-based classifiers on word-embedded attribute values above DLBAC on subsets of the UCI Amazon data. Grinsztajn et al.\ \cite{grinsztajn2022} study why tree-based models still outperform deep learning on typical tabular data.
+\paragraph{Other work.} To our knowledge, a few papers compare DLBAC-style networks with tree models. Lan et al.\ \cite{lan2024} report DLBAC ahead of XGBoost on six of the eight synthetic datasets and behind on the two smallest (values read from a figure). Tyagi et al.\ \cite{tyagi2024} report XGBoost above a ResNet model on all eight synthetic datasets, with a different split and encoding, and on amazon1 an F1 of 0.9720 for XGBoost, 0.9732 for a random forest model and 0.9696 for a ResNet model. Llamas et al.\ \cite{llamas2025} report a random forest model above a ResNet model on the Kaggle Amazon data, with oversampling of the deny class and a network of depth 10, and Bui and Panda \cite{bui2025} report tree-based classifiers on word-embedded attribute values above DLBAC on subsets of the UCI Amazon data. Grinsztajn et al.\ \cite{grinsztajn2022} study why tree-based models still outperform deep learning on typical tabular data.
 
-\section{Reproducibility}
-The repository \repo{} contains the code, the stored result of every run (\nCells{} result cells), the job lists, the scripts that produce the numbers and result tables of this paper (Tables~\ref{tab:claims} and~\ref{tab:textcode} are written by hand), and a \repofile{CLAUDE.md} that guides an LLM assistant through reproducing them (see also the \repofile{README.md}). The code is released under the MIT licence. The authors' repository enters as a git submodule pinned to the commit we used; none of its files are copied. There are three levels: regenerate every table and number from the stored results (seconds); a smoke test and the port check (about a minute); and the full runs (hundreds of hours of job time). The stored ResNets used the PyTorch \texttt{mps} backend; re-running one stored cell on the same backend reproduced its outputs exactly, and other devices are untested for the full runs.
+\section{Reproducibility}\label{sec:repro}
+The repository \repo{} contains the code, the stored result of every run (\nCells{} result cells), the job lists, the scripts that produce the numbers and result tables of this paper (Tables~\ref{tab:questions}, \ref{tab:textcode} and~\ref{tab:claims} are written by hand), and a \repofile{CLAUDE.md} that guides an LLM assistant through reproducing them (see also the \repofile{README.md}). The code is released under the MIT licence. The authors' repository enters as a git submodule pinned to the commit we used; none of its files are copied. There are three levels: regenerate every table and number from the stored results (seconds); a smoke test and the port check (about a minute); and the full runs (hundreds of hours of job time). The stored ResNet models used the PyTorch \texttt{mps} backend; training \edCells{} of the stored models again on the same machine (the two ResNet models and the gradient boosting model with indicators, on every dataset and seed) reproduced the stored outputs exactly in \edExact{} of them, and other devices are untested for the full runs. The baselines with one-hot input, the tuned ResNet model and the probe of the published MLP model were added after a first draft; their protocols and decision rules were fixed in the repository's \repofile{docs/plan_followups.md} before the runs.
 
 \appendix
 \section{Per-dataset results}
-Mean over five seeds. Columns are the datasets (11k to 32k); the last column is the mean.
+Mean over five seeds. Columns are the datasets (11k to 32k); the last column is the mean. Bold: the best value in each column (the lowest for the false-positive rate).
 \begin{table}[h]
 \centering\scriptsize\setlength{\tabcolsep}{3pt}
 \input{generated/tab_app_f1.tex}
@@ -276,6 +349,23 @@ Mean over five seeds. Columns are the datasets (11k to 32k); the last column is 
 \centering\scriptsize\setlength{\tabcolsep}{3pt}
 \input{generated/tab_app_precision.tex}
 \caption{Precision.}
+\end{table}
+
+\section{The search for the ResNet model}\label{sec:search}
+Table~\ref{tab:search} gives the configuration that the search of Section~\ref{sec:additions} chose for each dataset, and Table~\ref{tab:searchval} the validation F1 of all twelve. The search used \nSearchCells{} fits and the refits \nRefitCells. On a single dataset the test F1 of the tuned ResNet model is at most \searchGainMaxPt{} points above that of the authors' recipe and at most \searchLossMaxPt{} points below it.
+
+\begin{table}[h]
+\centering\footnotesize
+\input{generated/tab_search.tex}
+\caption{The configuration chosen for each dataset, its validation F1 and that of the authors' own configuration, and the test F1 of the tuned and of the authors' ResNet model (mean over five seeds).}
+\label{tab:search}
+\end{table}
+
+\begin{table}[h]
+\centering\footnotesize
+\input{generated/tab_search_val.tex}
+\caption{Validation F1 of the twelve configurations (seed 0, 20\% of the training file). Rows are datasets. Columns give the depth and, under it, the initial learning rate over the L2 penalty. Bold: the configuration chosen.}
+\label{tab:searchval}
 \end{table}
 
 \bibliographystyle{plain}

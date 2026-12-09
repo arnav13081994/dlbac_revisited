@@ -9,14 +9,14 @@ Re-examination of Nobi et al., "Toward Deep Learning Based Access Control" (arXi
 ```bash
 git submodule update --init     # the authors' repository -> external/DlbacAlpha (data, released code, shipped weights). Skip it if external/DlbacAlpha/dataset already exists (e.g. a copy without .git)
 make setup                      # .venv with the pinned packages (Python 3.12)
-make report                     # L0: regenerate results/REPORT_e*.txt, paper/generated/*.   ~10 s, CPU only, needs no .npz files. Also prints the block "ResNet minus each baseline:" (the rows of paper Table 4)
+make report                     # L0: regenerate results/REPORT_e*.txt, results/REPORT_i1.txt, paper/generated/*.   ~10 s, CPU only, needs no .npz files. Also prints the block "ResNet minus each baseline:" (the rows of paper Table 4)
 make test                       # self-checks. Last lines: "jobqueue selfcheck OK ...", then the pre-fix queue is rejected (the "!" line is expected)
 make e2                         # port check. Last line: "... L1 difference of confusion counts: tf_same 0 ... pass (<= 9 of 8768): True"
 make smoke                      # every model group on a tiny slice. Prints F1 values that mean nothing (tiny data); only failures matter
 make paper                      # paper/main.pdf (tectonic)
 ```
 
-`make report` rewrites `results/REPORT_e1.txt ... REPORT_e6.txt` and `paper/generated/`; the content must come out identical to what is stored (rewriting identical content is expected). If it differs, report the difference; do not "fix" the stored files. Everything else in `results/` is never edited.
+`make report` rewrites `results/REPORT_e1.txt ... REPORT_e6.txt`, `results/REPORT_i1.txt` and `paper/generated/`; the content must come out identical to what is stored (rewriting identical content is expected). If it differs, report the difference; do not "fix" the stored files. Everything else in `results/` is never edited.
 
 ## Reproducing a table
 
@@ -25,10 +25,10 @@ Ask which table, then find its source. `make report` alone regenerates all of th
 ## Directory map
 
 - `src/dlbac_revisited/`: all of the following modules live here. `dlbac.py`: data loading (`load`), the one-hot grid, the PyTorch ResNet with Keras-style padding (`Conv2dTF`), training and prediction.
-- `run_cell.py`: one result cell (one dataset, seed and model group) -> `<out>.json` + `<out>.npz`. Groups: `resnet`, `resnet_eq`, `resnet_head`, `resnet_eq_head`, `theirs` (the paper's RF/SVM/MLP configuration), `theirs_eq` (the same with the 64 indicators appended), `tuned` (RF, GB, one-hot MLP, each with and without the 64 equality indicators), `svm`. Subcommands: `main` (authors' split), `cold` (entity hold-out), `layout` (column-order check).
-- `analyze.py`: the reports `results/REPORT_e1..e6.txt`. `joblists.py`: writes `jobs/*.txt`. `jobqueue.py`: runs a job list with a load budget. `port_check.py`: E2.
-- `scripts/make_tables.py`, `entity_overlap.py`, `check_quotes.py` (checks quotations against the text of the DLBAC paper that you convert yourself with `pdftotext`).
-- `docs/analysis_plan.md`: the plan fixed before the runs (do not edit). `docs/claims_audit.md`: the statements examined. `docs/gotchas.md`: read it before changing code.
+- `run_cell.py`: one result cell (one dataset, seed and model group) -> `<out>.json` + `<out>.npz`. Groups: `resnet`, `resnet_eq`, `resnet_head`, `resnet_eq_head`, `resnet_tuned` (experiment C: the authors' ResNet refitted with the best of 12 searched configurations), `theirs` (the paper's RF/SVM/MLP configuration), `theirs_eq` (the same with the 64 indicators appended), `theirs_onehot` (the paper's default MLP and SVM on one-hot input, with and without the indicators), `mlp_probe` (probe of which of 12 width and epoch settings of a Keras-default MLP reproduce the published MLP: seed 0, CPU; `jobs/mlp_probe_cpu.txt` -> `results/n1`; protocol `docs/plan_followups.md`), `tuned` (RF, GB, one-hot MLP, each with and without the 64 equality indicators), `svm`. Subcommands: `main` (authors' split), `cold` (entity hold-out), `layout` (column-order check), `values` (attribute-value hold-out, experiment B of `docs/plan_followups.md`; pilot job lists `jobs/values_pilot_*.txt` -> `results/k0`), `search` (experiment C: one of the 12 ResNet configurations, `--cfg 0-11`, validation rows only; `jobs/resnet_search_gpu.txt` -> `results/m0`, then `jobs/resnet_tuned_gpu.txt` -> `results/m1`).
+- `analyze.py`: the reports `results/REPORT_e1..e6.txt`. `joblists.py`: writes `jobs/*.txt`. `jobqueue.py`: runs a job list with a load budget. `port_check.py`: E2. `edited.py`: one edited-request cell (groups `resnet`, `resnet_head`, `gb_tuned_eq`) -> `results/i1/`; the jobs are `jobs/edited_gpu.txt` and `jobs/edited_cpu.txt`.
+- `scripts/make_tables.py`, `entity_overlap.py`, `edited_report.py` (writes `results/REPORT_i1.txt`), `label_structure.py`, `check_quotes.py` (checks quotations against the text of the DLBAC paper that you convert yourself with `pdftotext`).
+- `docs/analysis_plan.md`: the plan fixed before the runs (do not edit). `docs/claims_audit.md`: the statements examined. `docs/gotchas.md`: read it before changing code. `docs/plan_edited_requests.md`: the protocol and decision rules of the edited-request tests. `docs/plan_followups.md`: the protocol of `results/j1`, of the attribute-value hold-out, of the ResNet search (`results/m0`, `results/m1`) and of the MLP probe (`results/n1`).
 
 ## Do not
 
@@ -48,5 +48,10 @@ Ask which table, then find its source. `make report` alone regenerates all of th
 - The stored ResNets used `--device mps`. `make smoke` and `make e2` have been run on `cpu`; `cuda` and the full runs on other devices are untested.
 - Re-running the stored `u4k-r4k-auth11k` seed-0 `resnet` cell on the same backend reproduced its probabilities exactly; other cells and devices are unchecked, so on a different device expect small differences and report them.
 - `results/g1` holds the default baselines with indicators and `results/h1` the `amazon1` control (no indicators: one resource field; reported with AUC and an all-allow reference row because F1 alone is uninformative at about 94% allows).
+- `results/j1` holds the paper's default MLP and SVM on one-hot input (`theirs_onehot`, untuned, without and with the indicators; 40 cells; job list `jobs/default_onehot_cpu.txt`; protocol `docs/plan_followups.md`).
+- `results/k0` holds the pilot of the attribute-value hold-out (experiment B of `docs/plan_followups.md`; 120 cells on `u4k-r4k-auth11k` and `u5k-r5k-auth12k`). The experiment was stopped after its pilot: stored, not discussed in the paper (see the note at the end of `docs/plan_followups.md`).
+- `results/m0` and `results/m1` hold experiment C (`docs/plan_followups.md`): `m0` the 96 search cells (12 ResNet configurations per dataset, seed 0, scored on 20% of the training rows only), `m1` the 40 `resnet_tuned` refits (the best configuration of each dataset, seeds 0-4, scored on the authors' test file). Run the searches first: `jobs/resnet_search_gpu.txt`, then `jobs/resnet_tuned_gpu.txt`.
+- `results/n1` holds the probe of which MLP settings reproduce the published MLP (`mlp_probe`, 12 settings, seed 0, CPU; 8 cells; job list `jobs/mlp_probe_cpu.txt`; protocol `docs/plan_followups.md`).
+- `results/i1` holds the edited-request tests: the ResNet, the ResNet with a hidden layer and tuned GB with indicators, five seeds on each of the eight datasets (120 cells), judged in `results/REPORT_i1.txt` (stored, not discussed in the paper).
 - Our ResNet on `u4k-r6k-auth28k` is at 0.882 F1 against 0.957 in the paper's figure (the one ResNet cell outside the 0.03 tolerance); this is reported without an explanation.
 - Two stored cells were run twice by mistake (`docs/gotchas.md` 5); the later result is kept.

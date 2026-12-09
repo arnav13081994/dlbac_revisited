@@ -1,0 +1,76 @@
+{
+ "exp": "edited",
+ "ds": "u6k-r6k-auth32k",
+ "seed": 1,
+ "group": "resnet",
+ "tiny": false,
+ "protocol": "paper (released-code columns)",
+ "torch": "2.14.1",
+ "n_train": 26046,
+ "n_test": 6511,
+ "models": {
+  "resnet": {
+   "tn": 12388,
+   "fp": 522,
+   "fn": 537,
+   "tp": 12597,
+   "precision": 0.9602103818888634,
+   "tpr": 0.959113750571037,
+   "fpr": 0.04043377226955848,
+   "f1": 0.9596617529425209,
+   "acc": 0.9593380433113193,
+   "depth": 56,
+   "epochs": 30,
+   "final_train_loss": 0.03060734167003222,
+   "edited": {
+    "match": {
+     "cases": 179,
+     "granted_before": 0.25977653631284914,
+     "granted_after": 0.04888268156424581,
+     "kept": 0.16129032258064516
+    },
+    "reference": {
+     "cases": 179,
+     "granted_before": 0.25977653631284914,
+     "granted_after": 0.38966480446927376,
+     "kept": 0.9838709677419355
+    },
+    "swap": {
+     "cases": 4823,
+     "granted_before": 0.5497097242380261,
+     "granted_after": 0.37300435413642963,
+     "kept": 0.408015087223008
+    },
+    "k": 2,
+    "metadata_per_side": 10,
+    "visible_attributes": 6,
+    "natural_below_k": {
+     "cases": 486,
+     "granted": 0.0
+    },
+    "veto": {
+     "before": {
+      "f1": 0.9596617529425209,
+      "fpr": 0.04043377226955848,
+      "tpr": 0.959113750571037,
+      "precision": 0.9602103818888634
+     },
+     "after": {
+      "f1": 0.9596617529425209,
+      "fpr": 0.04043377226955848,
+      "tpr": 0.959113750571037,
+      "precision": 0.9602103818888634
+     },
+     "withdrawn": 0,
+     "unseen_pattern_rows": 0
+    }
+   },
+   "seconds": 4295,
+   "repro": {
+    "counts_equal": true,
+    "prob_identical": true,
+    "max_abs_diff": 0.0
+   }
+  }
+ }
+}

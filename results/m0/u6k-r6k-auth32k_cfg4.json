@@ -1,0 +1,31 @@
+{
+ "exp": "search",
+ "ds": "u6k-r6k-auth32k",
+ "seed": 0,
+ "group": "search",
+ "tiny": false,
+ "protocol": "paper (released-code columns)",
+ "torch": "2.14.1",
+ "cfg": 4,
+ "n_train": 20837,
+ "n_val": 5209,
+ "models": {
+  "resnet_cfg4": {
+   "tn": 9909,
+   "fp": 520,
+   "fn": 478,
+   "tp": 9929,
+   "precision": 0.9502344721982965,
+   "tpr": 0.9540693763812819,
+   "fpr": 0.04986096461789242,
+   "f1": 0.9521480629075566,
+   "acc": 0.9521021309272413,
+   "depth": 20,
+   "rate": 0.001,
+   "penalty": 0.0001,
+   "epochs": 30,
+   "final_train_loss": 0.030445869351533077,
+   "seconds": 1112
+  }
+ }
+}

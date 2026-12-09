@@ -1,47 +1,57 @@
 """Turns the stored result cells into everything the paper shows: LaTeX tables, the CSV behind the main figure, and paper/generated/numbers.tex (one macro per number used in the text, so no number in the paper is typed by hand).
 Reporting follows the DLBAC paper: F1 (also FPR, TPR, precision in the appendix) at threshold 0.5, pooled over the four operations; a paired t-test across the 8 datasets, p < 0.05, as the DLBAC paper uses for its RF comparison. A difference is the mean over the 8 datasets of (mean over seeds).
 usage (from the repository root): python -I scripts/make_tables.py"""
-import csv, os, sys
+import csv, os, re, sys
+from decimal import Decimal, ROUND_HALF_UP
 import numpy as np
 from scipy import stats
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "dlbac_revisited")); import analyze as A
 import json
 ROOT, OUT = "results", "paper/generated"; os.makedirs(OUT, exist_ok=True)
 DS = A.DS; SHORT = {d: d.replace("u", "U", 1) for d in DS}
-R = A.read(ROOT, "e1", "f1", "g1"); RC = A.read(ROOT, "e3", "f3")
+R = A.read(ROOT, "e1", "f1", "g1", "j1", "m1"); RC = A.read(ROOT, "e3", "f3")
 camel = lambda s: "".join(w.capitalize() for w in s.split("_"))
-NAME = {"resnet": "ResNet (authors' recipe)", "resnet_eq": "ResNet + indicators", "resnet_head": "ResNet, hidden-layer head", "resnet_eq_head": "ResNet, hidden-layer head + indicators",
+NAME = {"resnet": "ResNet (authors' recipe)", "resnet_eq": "ResNet + indicators", "resnet_head": "ResNet, hidden-layer head", "resnet_eq_head": "ResNet, hidden-layer head + indicators", "resnet_tuned": "ResNet, tuned (12 configurations)",
         "rf_theirs": "RF, default configuration", "svm_theirs": "SVM, default configuration", "mlp_raw_theirs": "MLP, default configuration",
         "rf_tuned": "RF, tuned", "gb_tuned": "GB, tuned", "mlp_tuned": "MLP, tuned (one-hot)", "svm_tuned": "SVM, tuned (one-hot)",
         "rf_tuned_eq": "RF, tuned + indicators", "gb_tuned_eq": "GB, tuned + indicators", "mlp_tuned_eq": "MLP, tuned + indicators", "svm_tuned_eq": "SVM, tuned + indicators"}
-GROUP = {"resnet": "ResNet", "resnet_eq": "ResNet", "resnet_head": "ResNet", "resnet_eq_head": "ResNet", "rf_theirs": "default", "svm_theirs": "default", "mlp_raw_theirs": "default",
+GROUP = {"resnet": "ResNet", "resnet_eq": "ResNet", "resnet_head": "ResNet", "resnet_eq_head": "ResNet", "resnet_tuned": "ResNet", "rf_theirs": "default", "svm_theirs": "default", "mlp_raw_theirs": "default",
          "rf_tuned": "tuned", "gb_tuned": "tuned", "mlp_tuned": "tuned", "svm_tuned": "tuned", "rf_tuned_eq": "tuned + indicators", "gb_tuned_eq": "tuned + indicators", "mlp_tuned_eq": "tuned + indicators", "svm_tuned_eq": "tuned + indicators"}
 NAME.update({"rf_theirs_eq": "RF, default configuration + indicators", "svm_theirs_eq": "SVM, default configuration + indicators", "mlp_raw_theirs_eq": "MLP, default configuration + indicators"})
 GROUP.update({"rf_theirs_eq": "default + indicators", "svm_theirs_eq": "default + indicators", "mlp_raw_theirs_eq": "default + indicators"})
+OH = ["mlp_onehot_theirs", "svm_onehot_theirs", "mlp_onehot_theirs_eq", "svm_onehot_theirs_eq"]  # results/j1: the default MLP and SVM on one-hot input (docs/plan_followups.md, experiment A)
+NAME.update(dict(zip(OH, ["MLP, default settings, one-hot", "SVM, default settings, one-hot", "MLP, default settings, one-hot + indicators", "SVM, default settings, one-hot + indicators"])))
+GROUP.update(dict(zip(OH, ["default, one-hot"] * 2 + ["default, one-hot + indicators"] * 2)))
 F = lambda m, key="f1": A.ds_mean(R, m, lambda r: r[key])            # (8,) mean over seeds, per dataset
 FS = lambda m, s, key="f1": np.array([R[(d, s)][m][key] for d in DS])  # (8,) one seed
 CF = lambda m, s: A.ds_mean(RC, m, lambda r: (r["per_set"].get(s) or {}).get("f1"))
 for m in NAME: assert not np.isnan(F(m)).any(), f"missing cells for {m}"
 M = {}  # macro name -> text
-f4 = lambda x: f"{x:.4f}"; sgn = lambda x: f"{x:+.4f}"; pf = lambda p: "$<$0.001" if p < 0.001 else f"{p:.3f}"
+f4 = lambda x: f"{x:.4f}"; sgn = lambda x: f"{x:+.4f}"; pf = lambda p: "$<$0.001" if p < 0.001 else f"{p:.3f}"; pf4 = lambda p: "$<$0.0001" if p < 0.0001 else f"{p:.4f}"
 for m in NAME: M["f" + camel(m)] = f4(F(m).mean())
+bd = lambda s, on=True: f"\\textbf{{{s}}}" if on else s; star = lambda p: "$^{*}$" if p < .05 else ""  # table marks: bold, and a star on a difference with p < 0.05 (unrounded p)
+def best(vals, nd=4, low=False):  # vals formatted to nd decimals, the best one (highest; lowest when low) in bold, and every value that equals it after rounding
+    s = [f"{v:.{nd}f}" for v in vals]; b = f"{(min if low else max)(vals):.{nd}f}"; return [bd(x, x == b) for x in s]
+pt = lambda v: str((abs(Decimal(v)) * 100).quantize(Decimal("0.1"), ROUND_HALF_UP))  # "0.9398" -> "94.0", "+0.0049" -> "0.5": percentage points, one decimal
+assert best([.91234, .91226, .9]) == ["\\textbf{0.9123}", "\\textbf{0.9123}", "0.9000"] and best([.2, .1], low=True) == ["0.2000", "\\textbf{0.1000}"] and (pt("0.9398"), pt("+0.0049"), pt("-0.0395")) == ("94.0", "0.5", "4.0"), "table helpers"  # self-check: ties after rounding are both bold; lowest for low=True
 
 # ---------- Table: ResNet minus each model (ladder) ----------
-order = ["rf_theirs", "mlp_raw_theirs", "svm_theirs", "rf_theirs_eq", "mlp_raw_theirs_eq", "svm_theirs_eq", "rf_tuned", "gb_tuned", "mlp_tuned", "svm_tuned", "rf_tuned_eq", "gb_tuned_eq", "mlp_tuned_eq", "svm_tuned_eq"]
+order = ["rf_theirs", "mlp_raw_theirs", "svm_theirs", "mlp_onehot_theirs", "svm_onehot_theirs", "rf_theirs_eq", "mlp_raw_theirs_eq", "svm_theirs_eq", "mlp_onehot_theirs_eq", "svm_onehot_theirs_eq", "rf_tuned", "gb_tuned", "mlp_tuned", "svm_tuned", "rf_tuned_eq", "gb_tuned_eq", "mlp_tuned_eq", "svm_tuned_eq"]
 rows = []
 for m in order:
     d = F("resnet") - F(m); p = stats.ttest_rel(F("resnet"), F(m)).pvalue; rows.append((m, F(m).mean(), d.mean(), int((d > 0).sum()), p))
 with open(f"{OUT}/tab_ladder.tex", "w") as f:
-    f.write("\\begin{tabular}{llrrrr}\n\\toprule\nBaseline & Setting & F1 & ResNet minus baseline & Datasets won by ResNet & $p$ \\\\\n\\midrule\n")
+    f.write("\\begin{tabular}{llrrrr}\n\\toprule\nBaseline & Setting & F1 & \\shortstack{ResNet\\\\minus baseline} & \\shortstack{Datasets won\\\\by ResNet} & $p$ \\\\\n\\midrule\n")
     prev = None
     for m, mean, d, w, p in rows:
         if prev and GROUP[m] != prev: f.write("\\midrule\n")
         prev = GROUP[m]; fam = {"rf": "RF", "gb": "GB", "mlp": "MLP", "svm": "SVM"}[m.split("_")[0]]
-        f.write(f"{fam} & {GROUP[m]} & {mean:.4f} & {d:+.4f} & {w} of 8 & {pf(p)} \\\\\n")
+        f.write(f"{fam} & {GROUP[m]} & {bd(f'{mean:.4f}', d < 0)} & {bd(f'{d:+.4f}', d < 0)}{star(p)} & {w} of 8 & {pf(p)} \\\\\n")  # bold: the baseline is ahead of the ResNet
     f.write("\\bottomrule\n\\end{tabular}\n")
     for m, mean, d, w, p in rows:
         M["d" + camel(m)] = sgn(d); M["w" + camel(m)] = str(w); M["p" + camel(m)] = pf(p)
 print("ResNet minus each baseline (paired t-test over the 8 datasets):"); [print(f"  {NAME[m]:40s} F1 {mean:.4f} diff {d:+.4f} won {w}/8 p {p:.3f}") for m, mean, d, w, p in rows]
+print("Rule A1 inputs (docs/plan_followups.md), ResNet lead / datasets won / p:"); [print(f"  {NAME[m]:48s} lead {d:+.4f} won {w}/8 p {p:.4f}") for m, mean, d, w, p in rows if m in OH]
 
 # ---------- Gain from the indicators, per family ----------
 gains = {}
@@ -50,9 +60,25 @@ for fam in ("rf", "gb", "mlp", "svm"):
 print("gain from the 64 indicators:", {k: round(float(v), 4) for k, v in gains.items()}, {fam: M["gainWins" + fam.capitalize()] + "/8" for fam in gains})
 
 # ---------- ResNet variants ----------
-for a, b, tag in (("resnet_head", "resnet", "HeadVsResnet"), ("resnet_eq_head", "resnet_head", "IndicatorsOnHead"), ("resnet_eq", "resnet", "IndicatorsOnResnet"), ("resnet_eq_head", "resnet_eq", "HeadEqVsEq"), ("resnet_head", "gb_tuned_eq", "HeadVsGbEq"), ("resnet_head", "mlp_tuned_eq", "HeadVsMlpEq"), ("resnet_head", "rf_tuned_eq", "HeadVsRfEq"), ("resnet_head", "svm_tuned_eq", "HeadVsSvmEq")):
-    d = F(a) - F(b); M["v" + tag] = sgn(d.mean()); M["vp" + tag] = pf(stats.ttest_rel(F(a), F(b)).pvalue); M["vw" + tag] = str(int((d > 0).sum()))
+for a, b, tag in (("resnet_head", "resnet", "HeadVsResnet"), ("resnet_eq_head", "resnet_head", "IndicatorsOnHead"), ("resnet_eq", "resnet", "IndicatorsOnResnet"), ("resnet_eq_head", "resnet_eq", "HeadEqVsEq"), ("resnet_head", "gb_tuned_eq", "HeadVsGbEq"), ("resnet_head", "mlp_tuned_eq", "HeadVsMlpEq"), ("resnet_head", "rf_tuned_eq", "HeadVsRfEq"), ("resnet_head", "svm_tuned_eq", "HeadVsSvmEq"), ("resnet_tuned", "resnet", "TunedVsResnet"), ("resnet_head", "resnet_tuned", "HeadVsTuned")):
+    d = F(a) - F(b); p = stats.ttest_rel(F(a), F(b)).pvalue; M["v" + tag] = sgn(d.mean()); M["vp" + tag] = pf(p); M["vs" + tag] = star(p); M["vw" + tag] = str(int((d > 0).sum()))  # vs: star for the hand-written hidden-layer table, empty when the unrounded p >= 0.05
 print("hidden-layer head vs ResNet:", M["vHeadVsResnet"], "won", M["vwHeadVsResnet"], "/8; indicators on top of the head:", M["vIndicatorsOnHead"], "; head vs GB+eq", M["vHeadVsGbEq"])
+print("tuned ResNet vs authors' ResNet:", M["vTunedVsResnet"], "won", M["vwTunedVsResnet"], "/8 p", M["vpTunedVsResnet"], "| hidden-layer head vs tuned ResNet:", M["vHeadVsTuned"], "won", M["vwHeadVsTuned"], "/8 p", M["vpHeadVsTuned"])
+
+# ---------- Table: tuned ResNet minus each model (experiment C; four decimals in p, because one p is 0.0499) ----------
+tun = ["rf_tuned", "gb_tuned", "mlp_tuned", "svm_tuned", "rf_tuned_eq", "gb_tuned_eq", "mlp_tuned_eq", "svm_tuned_eq", "mlp_onehot_theirs", "svm_onehot_theirs", "mlp_onehot_theirs_eq", "svm_onehot_theirs_eq"]
+rowsT = []
+for m in tun:
+    d = F("resnet_tuned") - F(m); p = stats.ttest_rel(F("resnet_tuned"), F(m)).pvalue; rowsT.append((m, F(m).mean(), d.mean(), int((d > 0).sum()), p))
+with open(f"{OUT}/tab_tuned.tex", "w") as f:
+    f.write("\\begin{tabular}{llrrrr}\n\\toprule\nBaseline & Setting & F1 & \\shortstack{Tuned ResNet\\\\minus baseline} & \\shortstack{Datasets won\\\\by tuned ResNet} & $p$ \\\\\n\\midrule\n")
+    prev = None
+    for m, mean, d, w, p in rowsT:
+        if prev and GROUP[m] != prev: f.write("\\midrule\n")
+        prev = GROUP[m]; fam = {"rf": "RF", "gb": "GB", "mlp": "MLP", "svm": "SVM"}[m.split("_")[0]]
+        f.write(f"{fam} & {GROUP[m]} & {bd(f'{mean:.4f}', d < 0)} & {bd(f'{d:+.4f}', d < 0)}{star(p)} & {w} of 8 & {pf4(p)} \\\\\n"); M["td" + camel(m)] = sgn(d); M["tw" + camel(m)] = str(w); M["tp" + camel(m)] = pf4(p)
+    f.write("\\bottomrule\n\\end{tabular}\n")
+print("Tuned ResNet minus each model (paired t-test over the 8 datasets):"); [print(f"  {NAME[m]:48s} F1 {mean:.4f} diff {d:+.4f} won {w}/8 p {p:.4f}") for m, mean, d, w, p in rowsT]
 
 # ---------- Seeds: the orderings the text states, checked in every seed ----------
 seeds = sorted({k[1] for k in R}); rowsS = []; ok_cfg = ok_ind = True
@@ -61,9 +87,9 @@ for s_ in seeds:
     for fam, d0 in (("rf", "rf_theirs"), ("mlp", "mlp_raw_theirs"), ("svm", "svm_theirs")):
         c = r[d0] < r[f"{fam}_tuned"]; i0 = r[d0] < r[d0 + "_eq"]; i1 = r[f"{fam}_tuned"] < r[f"{fam}_tuned_eq"]; ok_cfg &= c; ok_ind &= bool(i0 and i1)
         row += [r[d0], r[d0 + "_eq"], r[f"{fam}_tuned"], r[f"{fam}_tuned_eq"], c, i0, i1]
-    i1 = r["gb_tuned"] < r["gb_tuned_eq"]; ok_ind &= bool(i1); row += [r["gb_tuned"], r["gb_tuned_eq"], i1]; rowsS.append(row)
+    i1 = r["gb_tuned"] < r["gb_tuned_eq"]; ok_ind &= bool(i1); row += [r["gb_tuned"], r["gb_tuned_eq"], i1] + [r[m] for m in OH]; rowsS.append(row)
 with open(f"{OUT}/seed_check.csv", "w", newline="") as f:
-    w = csv.writer(f); w.writerow(["seed", "resnet"] + [f"{fam}_{c}" for fam in ("rf", "mlp", "svm") for c in ("default", "default_eq", "tuned", "tuned_eq", "tuned_gt_default", "default_eq_gt_default", "tuned_eq_gt_tuned")] + ["gb_tuned", "gb_tuned_eq", "gb_eq_gt"])
+    w = csv.writer(f); w.writerow(["seed", "resnet"] + [f"{fam}_{c}" for fam in ("rf", "mlp", "svm") for c in ("default", "default_eq", "tuned", "tuned_eq", "tuned_gt_default", "default_eq_gt_default", "tuned_eq_gt_tuned")] + ["gb_tuned", "gb_tuned_eq", "gb_eq_gt"] + OH)
     [w.writerow([x if not isinstance(x, float) else f"{x:.4f}" for x in r]) for r in rowsS]
 M["seedOrderConfig"] = f"all {len(seeds)} seeds" if ok_cfg else "not in every seed"; M["seedOrderIndicators"] = f"all {len(seeds)} seeds" if ok_ind else "not in every seed"; M["nSeeds"] = str(len(seeds))
 sd = lambda m: float(np.std([FS(m, s).mean() for s in seeds], ddof=1)); M["seedSdResnet"] = f4(sd("resnet"))
@@ -95,9 +121,10 @@ cold_models = ["rf_tuned", "gb_tuned", "mlp_tuned", "svm_tuned", "resnet", "resn
 for m in cold_models: assert not np.isnan(CF(m, "warm")).any() and all(not np.isnan(CF(m, s)).any() for s in A.COLD), m
 with open(f"{OUT}/tab_cold.tex", "w") as f:
     f.write("\\begin{tabular}{lrrrr}\n\\toprule\nModel & Warm & User-cold & Resource-cold & Both-cold \\\\\n\\midrule\n")
+    B = {s: best([CF(m, s).mean() for m in cold_models]) for s in SETS}  # best model of each column in bold
     for i, m in enumerate(cold_models):
         if i in (4, 6): f.write("\\midrule\n")
-        f.write(f"{NAME[m]} & " + " & ".join(f"{CF(m, s).mean():.4f}" for s in SETS) + " \\\\\n")
+        f.write(f"{NAME[m]} & " + " & ".join(B[s][i] for s in SETS) + " \\\\\n")
         for s in SETS: M["c" + camel(m) + camel(s)] = f4(CF(m, s).mean())
     f.write("\\bottomrule\n\\end{tabular}\n")
 for m in cold_models: M["drop" + camel(m)] = f4(CF(m, "warm").mean() - CF(m, "both_cold").mean())
@@ -117,8 +144,9 @@ with open(f"{OUT}/tab_cold_cmp.tex", "w") as f:
     f.write("\\begin{tabular}{lrrr}\n\\toprule\nComparison & User-cold & Resource-cold & Both-cold \\\\\n\\midrule\n")
     for c in CMP:
         if c is None: f.write("\\midrule\n"); continue
-        lab, x, y = c
-        f.write(f"{lab} & " + " & ".join(f"{(CF(x, s_) - CF(y, s_)).mean():+.4f} ({pf(cold_p[(lab, s_)])})" for s_ in A.COLD) + " \\\\\n")
+        lab, x, y = c; up = -1 if x.startswith("resnet") else 1; cells = []  # bold: the classical model is ahead of the ResNet variant of the pair, i.e. x minus y > 0 when x is the classical model, < 0 when x is the ResNet variant
+        for s_ in A.COLD: v = (CF(x, s_) - CF(y, s_)).mean(); cells.append(f"{bd(f'{v:+.4f}', up * v > 0)}{star(cold_p[(lab, s_)])} ({pf(cold_p[(lab, s_)])})")
+        f.write(f"{lab} & " + " & ".join(cells) + " \\\\\n")
     f.write("\\bottomrule\n\\end{tabular}\n")
 grp = lambda pre: [k for k in keys if k[0].startswith(pre)]
 aw, hd = grp("RF + ind") + grp("GB + ind") + grp("MLP + ind") + grp("SVM + ind"), grp("ResNet + hidden layer minus RF") + grp("ResNet + hidden layer minus GB") + grp("ResNet + hidden layer minus MLP")
@@ -137,32 +165,36 @@ for k in ("tn", "fp", "fn", "tp"): M["port" + k.upper()] = str(t2[k])
 M["portDecisions"] = f"{sum(E2['authors_counts'].values())}"; M["portDiff"] = str(E2["count_l1_difference_tf_same"]); M["portFOne"] = f"{t2['f1']:.4f}"; M["portFOneSymmetric"] = f"{E2['models']['symmetric']['f1']:.3f}"
 
 # ---------- Table: default / tuned x without / with the 64 indicators (the 2x2 that separates configuration from indicators) ----------
-cell = lambda m: f"{F(m).mean():.4f}"
+cell = lambda m: bd(f"{F(m).mean():.4f}", F(m).mean() >= F("resnet").mean()); OHF = {"mlp": "mlp_onehot_theirs", "svm": "svm_onehot_theirs"}; GC = {}  # RF and GB take integer codes in every configuration, so no one-hot default
 with open(f"{OUT}/tab_gain.tex", "w") as f:
-    f.write("\\begin{tabular}{lrrrr}\n\\toprule\n & \\multicolumn{2}{c}{Default configuration} & \\multicolumn{2}{c}{Tuned} \\\\\nModel & without & with indicators & without & with indicators \\\\\n\\midrule\n")
+    f.write("\\begin{tabular}{lrrrrrr}\n\\toprule\n & \\multicolumn{2}{c}{Default configuration} & \\multicolumn{2}{c}{Default, one-hot} & \\multicolumn{2}{c}{Tuned} \\\\\nModel & without & with indicators & without & with indicators & without & with indicators \\\\\n\\midrule\n")
     for fam, d0, nm in (("rf", "rf_theirs", "RF"), ("mlp", "mlp_raw_theirs", "MLP"), ("svm", "svm_theirs", "SVM"), ("gb", None, "GB")):
         t0, t1 = F(f"{fam}_tuned"), F(f"{fam}_tuned_eq"); g = t1 - t0; M["gain" + camel(fam)] = sgn(g.mean()); M["gainWins" + camel(fam)] = str(int((g > 0).sum()))
         if d0:
             e0, e1 = F(d0), F(d0 + "_eq"); gd = e1 - e0; M["gainDef" + camel(fam)] = sgn(gd.mean()); M["gainDefWins" + camel(fam)] = str(int((gd > 0).sum()))
             M["cfg" + camel(fam)] = sgn((t0 - e0).mean()); M["cfgInd" + camel(fam)] = sgn((t1 - e1).mean())  # effect of the configuration, without / with the indicators
-            f.write(f"{nm} & {cell(d0)} & {cell(d0 + '_eq')} & {cell(f'{fam}_tuned')} & {cell(f'{fam}_tuned_eq')} \\\\\n")
-        else: f.write(f"{nm} & -- & -- & {cell(f'{fam}_tuned')} & {cell(f'{fam}_tuned_eq')} \\\\\n")
+            oh = OHF.get(fam)
+            if oh: M["encShare" + camel(fam)] = f"{100 * (F(oh).mean() - e0.mean()) / (t0.mean() - e0.mean()):.0f}"; GC[fam] = 100 * (F(oh).mean() - e0.mean()) / (F('resnet').mean() - e0.mean()); M["gapClosed" + camel(fam)] = f"{GC[fam]:.0f}"  # percent of the gain from default to tuned that one-hot input alone gives (no indicators); percent of the ResNet's lead over the default model on integer codes that disappears when the same default model reads the one-hot grid = 100 (lead over default - lead over one-hot) / lead over default
+            f.write(f"{nm} & {cell(d0)} & {cell(d0 + '_eq')} & {cell(oh) if oh else '--'} & {cell(oh + '_eq') if oh else '--'} & {cell(f'{fam}_tuned')} & {cell(f'{fam}_tuned_eq')} \\\\\n")
+        else: f.write(f"{nm} & -- & -- & -- & -- & {cell(f'{fam}_tuned')} & {cell(f'{fam}_tuned_eq')} \\\\\n")
     f.write("\\bottomrule\n\\end{tabular}\n")
 
 # ---------- Figure 1: dot chart of the ladder (pgfplots; colours from a validated categorical palette, marker shapes for grey-scale print) ----------
 FIG = {"svm_theirs": "SVM (default)", "mlp_raw_theirs": "MLP (default)", "rf_theirs": "RF (default)", "rf_tuned": "RF (tuned)", "svm_tuned": "SVM (tuned)", "gb_tuned": "GB (tuned)", "mlp_tuned": "MLP (tuned)",
-       "resnet": "ResNet (authors)", "resnet_eq": "ResNet + indicators", "resnet_head": "ResNet + hidden layer", "resnet_eq_head": "ResNet + hidden layer + indicators",
+       "resnet": "ResNet (authors)", "resnet_eq": "ResNet + indicators", "resnet_head": "ResNet + hidden layer", "resnet_eq_head": "ResNet + hidden layer + indicators", "resnet_tuned": "ResNet (tuned)",
        "mlp_tuned_eq": "MLP (tuned) + indicators", "rf_tuned_eq": "RF (tuned) + indicators", "svm_tuned_eq": "SVM (tuned) + indicators", "gb_tuned_eq": "GB (tuned) + indicators",
-       "svm_theirs_eq": "SVM (default) + indicators", "mlp_raw_theirs_eq": "MLP (default) + indicators", "rf_theirs_eq": "RF (default) + indicators"}
-STYLE = {"default": ("gray", "square*"), "default + indicators": ("seriesViolet", "pentagon*"), "tuned": ("seriesBlue", "*"), "ResNet": ("seriesOrange", "diamond*"), "tuned + indicators": ("seriesAqua", "triangle*")}
+       "svm_theirs_eq": "SVM (default) + indicators", "mlp_raw_theirs_eq": "MLP (default) + indicators", "rf_theirs_eq": "RF (default) + indicators",
+       "mlp_onehot_theirs": "MLP (one-hot default)", "svm_onehot_theirs": "SVM (one-hot default)", "mlp_onehot_theirs_eq": "MLP (one-hot default) + indicators", "svm_onehot_theirs_eq": "SVM (one-hot default) + indicators"}  # no commas: pgfplots splits symbolic coordinates at commas
+STYLE = {"default": ("gray", "square*"), "default + indicators": ("seriesViolet", "pentagon*"), "tuned": ("seriesBlue", "*"), "ResNet": ("seriesOrange", "diamond*"), "tuned + indicators": ("seriesAqua", "triangle*"),
+         "default, one-hot": ("gray", "square*, mark options={fill=white}"), "default, one-hot + indicators": ("seriesViolet", "pentagon*, mark options={fill=white}")}  # same colour as the integer-code default, open marker (white fill) = one-hot input
 rank = sorted(NAME, key=lambda m: F(m).mean()); ref = F("resnet").mean()
 with open(f"{OUT}/fig_ladder.tex", "w") as f:
     f.write("% generated by scripts/make_tables.py: do not edit\n\\definecolor{seriesBlue}{HTML}{2A78D6}\\definecolor{seriesOrange}{HTML}{EB6834}\\definecolor{seriesAqua}{HTML}{1BAF7A}\\definecolor{seriesViolet}{HTML}{6250D6}\n")
-    f.write("\\begin{tikzpicture}\\begin{axis}[width=0.68\\linewidth, height=11.5cm, xmin=0.74, xmax=0.97, xtick distance=0.04, xlabel={F1 (mean over 8 datasets and 5 seeds)}, symbolic y coords={" + ",".join(FIG[m] for m in rank) + "}, ytick={" + ",".join("{" + FIG[m] + "}" for m in rank) + "}, ytick style={draw=none}, yticklabel style={font=\\small}, xmajorgrids, major grid style={gray!25}, enlarge y limits=0.04, legend style={at={(0.02,0.98)}, anchor=north west, font=\\small, draw=none, fill=white, fill opacity=0.85, text opacity=1}, legend cell align=left]\n")
+    f.write("\\begin{tikzpicture}\\begin{axis}[width=0.68\\linewidth, height=11.5cm, xmin=0.74, xmax=0.97, xtick distance=0.04, xlabel={F1 (mean over 8 datasets and 5 seeds)}, symbolic y coords={" + ",".join(FIG[m] for m in rank) + "}, ytick={" + ",".join("{" + FIG[m] + "}" for m in rank) + "}, ytick style={draw=none}, yticklabel style={font=\\small}, xmajorgrids, major grid style={gray!25}, enlarge y limits=0.04, legend style={at={(0.02,0.98)}, anchor=north west, font=\\small, draw=none, fill=white, fill opacity=0.85, text opacity=1}, legend cell align=left, legend image post style={fill opacity=1}]\n")
     f.write(f"\\addplot[black, dashed, thin, forget plot] coordinates {{({ref:.4f},{{{FIG[rank[0]]}}}) ({ref:.4f},{{{FIG[rank[-1]]}}})}};\n")
-    for grp, (col, mark) in STYLE.items():
-        pts = " ".join(f"({F(m).mean():.4f},{{{FIG[m]}}}) +- ({sd(m):.4f},0)" for m in rank if GROUP[m] == grp)
-        f.write(f"\\addplot[only marks, color={col}, mark={mark}, mark size=2.4pt, error bars/.cd, x dir=both, x explicit] coordinates {{{pts}}};\n\\addlegendentry{{{grp}}}\n")
+    pt_ = lambda grp, err: " ".join(f"({F(m).mean():.4f},{{{FIG[m]}}})" + (f" +- ({sd(m):.4f},0)" if err else "") for m in rank if GROUP[m] == grp)  # the error lines (standard deviation over seeds) are drawn first, without caps (a custom draw error bar; error mark=none and mark=none each draw a circle) and without a legend entry, so that every marker, open ones with a white fill, covers the part of its line that lies inside it
+    for grp, (col, mark) in STYLE.items(): f.write(f"\\addplot[only marks, mark size=0pt, forget plot, color={col}, error bars/.cd, x dir=both, x explicit, draw error bar/.code 2 args={{\\draw ##1 -- ##2;}}] coordinates {{{pt_(grp, True)}}};\n")
+    for grp, (col, mark) in STYLE.items(): f.write(f"\\addplot[only marks, color={col}, mark={mark}, mark size=2.4pt] coordinates {{{pt_(grp, False)}}};\n\\addlegendentry{{{grp}}}\n")
     f.write("\\end{axis}\\end{tikzpicture}\n")
 
 # ---------- Control without equality structure: the authors' real-world amazon1 (8 user fields, 1 resource field, one operation; no indicators) ----------
@@ -177,11 +209,13 @@ def amv(m, key):  # values over seeds that have the metric (AUC is absent when a
 with open(f"{OUT}/tab_amazon.tex", "w") as f:
     f.write("\\begin{tabular}{lrrrrr}\n\\toprule\nModel & Published F1 & F1 & FPR & TPR & AUC \\\\\n\\midrule\n")
     f.write(f"All-allow reference & -- & {2 * pos / (1 + pos):.4f} & 1.0000 & 1.0000 & 0.5000 \\\\\n\\midrule\n")
+    V = {m: {k: amv(m, k) for k in ("f1", "fpr", "tpr", "auc")} for m, *_ in AM}  # only the best F1 and the best AUC in bold (not the all-allow row, not the published F1, not FPR or TPR: a model that allows everything has the best TPR); the AUC mean can cover fewer seeds
+    B = {k: dict(zip([m for m, *_ in AM if V[m][k]], best([np.mean(V[m][k]) for m, *_ in AM if V[m][k]]))) for k in ("f1", "auc")}
     for m, lab, pk in AM:
-        v = {k: amv(m, k) for k in ("f1", "fpr", "tpr", "auc")}; assert len(v["f1"]) == len(AMS) > 0, (m, len(AMS))
+        v = V[m]; assert len(v["f1"]) == len(AMS) > 0, (m, len(AMS))
         pub = f"{T['datasets']['amazon-kaggle'][pk]['f1']:.3f}" if pk else "--"
-        auc = f"{np.mean(v['auc']):.4f} ({len(v['auc'])} of {len(AMS)} seeds)" if v["auc"] and len(v["auc"]) < len(AMS) else (f"{np.mean(v['auc']):.4f}" if v["auc"] else "--")
-        f.write(f"{lab} & {pub} & {np.mean(v['f1']):.4f} & {np.mean(v['fpr']):.4f} & {np.mean(v['tpr']):.4f} & {auc} \\\\\n")
+        auc = (f"{B['auc'][m]} ({len(v['auc'])} of {len(AMS)} seeds)" if len(v["auc"]) < len(AMS) else B["auc"][m]) if v["auc"] else "--"
+        f.write(f"{lab} & {pub} & {B['f1'][m]} & {np.mean(v['fpr']):.4f} & {np.mean(v['tpr']):.4f} & {auc} \\\\\n")
         for k in ("f1", "fpr", "tpr", "auc"):
             if v[k]: M["am" + camel(m) + {"f1": "FOne"}.get(k, k.capitalize())] = f4(np.mean(v[k]))
         if v["auc"]: M["am" + camel(m) + "AucSd"] = f4(np.std(v["auc"], ddof=1) if len(v["auc"]) > 1 else 0.0)
@@ -192,11 +226,54 @@ print("amazon1 control:", {m: (f4(np.mean(amv(m, 'f1'))), f4(np.mean(amv(m, 'auc
 for key, title in (("f1", "F1"), ("fpr", "FPR"), ("tpr", "TPR"), ("precision", "precision")):
     with open(f"{OUT}/tab_app_{key}.tex", "w") as f:
         f.write("\\begin{tabular}{l" + "r" * 9 + "}\n\\toprule\nModel & " + " & ".join(d.split("auth")[1] for d in DS) + " & mean \\\\\n\\midrule\n")
-        for m in sorted(NAME, key=lambda m: -F(m).mean()): f.write(f"{NAME[m]} & " + " & ".join(f"{x:.3f}" for x in F(m, key)) + f" & {F(m, key).mean():.3f} \\\\\n")
+        ms = sorted(NAME, key=lambda m: -F(m).mean()); B = [best([(list(F(m, key)) + [F(m, key).mean()])[j] for m in ms], 3, key == "fpr") for j in range(9)]  # best model of each dataset column and of the mean column in bold (lowest for FPR)
+        for i, m in enumerate(ms): f.write(f"{NAME[m]} & " + " & ".join(B[j][i] for j in range(9)) + " \\\\\n")
         f.write("\\bottomrule\n\\end{tabular}\n")
 
-for k, v in list(M.items()):  # unsigned twin (suffix U) of every signed number, for sentences like "by X to Y"
-    if v[:1] in "+-": M[k + "U"] = v[1:]
+# ---------- Edited-request tests (results/i1; protocol in docs/plan_edited_requests.md; the statistics are those of scripts/edited_report.py) ----------
+EG = ("resnet", "resnet_head", "gb_tuned_eq"); assert DS == D.SYNTHETIC
+I1 = {(d, s_, g): f"{ROOT}/i1/{d}_s{s_}_{g}.json" for d in DS for s_ in range(5) for g in EG}; assert len(I1) == 120 and all(os.path.exists(p_) for p_ in I1.values()), "results/i1 must hold all 120 cells"
+I1 = {k_: json.load(open(p_))["models"][k_[2]] for k_, p_ in I1.items()}
+M["edCells"] = str(len(I1)); M["edExact"] = str(sum(bool(m["repro"]["counts_equal"] and m["repro"]["prob_identical"]) for m in I1.values()))
+
+# ---------- Experiment C: the ResNet search (results/m0: 12 configurations per dataset, seed 0, validation rows) and the refits (results/m1); protocol in docs/plan_followups.md ----------
+SRC = {d: [json.load(open(f"{ROOT}/m0/{d}_cfg{k}.json"))["models"][f"resnet_cfg{k}"] for k in range(12)] for d in DS}  # one record per configuration, K = 0..11 of GRIDS["resnet"] in run_cell.py
+VAL = {d: [r["f1"] for r in SRC[d]] for d in DS}; CFG = {d: int(np.argmax(VAL[d])) for d in DS}  # np.argmax = first maximum, the rule run_cell.py applies
+AK = {d: 0 if i < 2 else 8 for i, d in enumerate(DS)}  # the authors' own configuration: depth 8 (11k, 12k) or 56, rate 0.001, penalty 0.0001
+for i, d in enumerate(DS):
+    assert [SRC[d][AK[d]][k] for k in ("depth", "rate", "penalty")] == [8 if i < 2 else 56, 1e-3, 1e-4], d
+    for s_ in seeds:  # the configuration stored in every refit is the argmax of the stored validation scores
+        r, c = R[(d, s_)]["resnet_tuned"], SRC[d][CFG[d]]; assert r["cfg"] == CFG[d] and r["val_f1"] == VAL[d] and [r[k] for k in ("depth", "rate", "penalty")] == [c[k] for k in ("depth", "rate", "penalty")], (d, s_)
+dt, da = F("resnet_tuned"), F("resnet"); gt = dt - da; short = lambda d: d.split("auth")[1]
+with open(f"{OUT}/tab_search.tex", "w") as f:
+    f.write("\\begin{tabular}{lrrrrrrr}\n\\toprule\n & \\multicolumn{3}{c}{Chosen configuration} & \\multicolumn{2}{c}{Validation F1} & \\multicolumn{2}{c}{Test F1} \\\\\n\\cmidrule(lr){2-4}\\cmidrule(lr){5-6}\\cmidrule(lr){7-8}\nDataset & Depth & Rate & Penalty & chosen & authors' & tuned & authors' \\\\\n\\midrule\n")
+    for i, d in enumerate(DS): c = SRC[d][CFG[d]]; f.write(f"{short(d)} & {c['depth']} & {c['rate']:g} & {c['penalty']:g} & {VAL[d][CFG[d]]:.4f} & {VAL[d][AK[d]]:.4f} & {dt[i]:.4f} & {da[i]:.4f} \\\\\n")
+    f.write("\\bottomrule\n\\end{tabular}\n")
+with open(f"{OUT}/tab_search_val.tex", "w") as f:  # 8 datasets x 12 configurations, the chosen one in bold; rate over penalty under each depth
+    f.write("\\begin{tabular}{@{}l" + "@{\\hspace{6pt}}r" * 12 + "@{}}\n\\toprule\nDepth" + "".join(f" & \\multicolumn{{4}}{{c}}{{{dp}}}" for dp in (8, 20, 56)) + " \\\\\n" + "".join(f"\\cmidrule(lr){{{2 + 4 * j}-{5 + 4 * j}}}" for j in range(3)) + "\n")
+    f.write("\\shortstack[l]{rate\\\\penalty}" + "".join(f" & \\shortstack{{{c['rate']:g}\\\\{c['penalty']:g}}}" for c in SRC[DS[0]]) + " \\\\\n\\midrule\n")
+    for d in DS: f.write(" & ".join([short(d)] + [f"\\textbf{{{v:.4f}}}" if k == CFG[d] else f"{v:.4f}" for k, v in enumerate(VAL[d])]) + " \\\\\n")
+    f.write("\\bottomrule\n\\end{tabular}\n")
+M["nSearchCells"] = str(len(glob.glob(f"{ROOT}/m0/*.json"))); M["nRefitCells"] = str(len(glob.glob(f"{ROOT}/m1/*.json"))); assert (M["nSearchCells"], M["nRefitCells"]) == (str(12 * len(DS)), str(len(seeds) * len(DS)))
+M["searchSameN"] = str(sum(CFG[d] == AK[d] for d in DS)); M["searchGainMax"] = f4(max(gt.max(), 0)); M["searchLossMax"] = f4(max(-gt.min(), 0))  # largest test-F1 gain / loss of the tuned over the authors' ResNet on one dataset (0.0000 if none)
+print("ResNet search: chosen configuration K per dataset", [CFG[d] for d in DS], "| the authors' own on", M["searchSameN"], "of 8 | test F1 tuned minus authors' per dataset", [round(float(x), 4) for x in gt], "| largest gain", M["searchGainMax"], "largest loss", M["searchLossMax"])
+
+# ---------- Probe: which MLP settings reproduce the published MLP (results/n1: 12 settings, seed 0, CPU; protocol in docs/plan_followups.md) ----------
+if os.path.isdir(f"{ROOT}/n1"):
+    PRB = {d: json.load(open(f"{ROOT}/n1/{d}_s0_mlp_probe.json"))["models"] for d in DS}; PK = list(PRB[DS[0]]); assert all(list(PRB[d]) == PK for d in DS) and len(PK) == 12, "n1 must hold the same 12 settings on every dataset"
+    M["probeSettings"] = str(len(PK)); M["probeBestWithin"] = str(max(sum(abs(PRB[d][k]["f1"] - T["datasets"][d]["mlp"]["f1"]) <= tol for d in DS) for k in PK))  # datasets (of 8) on which the best single setting is within reproTol of the published MLP F1
+
+# worded claims in paper/main.tex ("more than nine tenths", "under one point", "no setting reproduces")
+assert min(GC["mlp"], GC["svm"]) > 90, "gapClosed: one-hot input alone must close more than 90 percent of the ResNet's lead over the default MLP and SVM"
+assert all(0 < F("resnet_tuned").mean() - F(m).mean() < .01 for m in ("mlp_tuned", "gb_tuned", "svm_tuned")), "tuned ResNet must lead the tuned MLP, GB and SVM (no indicators) by under 0.01"
+assert all(abs(F("resnet").mean() - F(m).mean()) < .01 for m in ("mlp_tuned", "gb_tuned", "svm_tuned")), "the authors' ResNet must be within 0.01 of the tuned MLP, GB and SVM (no indicators)"
+assert all(CF(m, "warm").mean() - CF(m, "both_cold").mean() < .01 for m in ("rf_tuned_eq", "gb_tuned_eq", "mlp_tuned_eq")), "warm minus both-cold F1 of tuned RF, GB and MLP with indicators must be under 0.01"
+assert int(M.get("probeBestWithin", 0)) < 7, "some single MLP setting reproduces the published MLP on 7 or more datasets"
+
+for k, v in list(M.items()):  # unsigned twin (suffix U) of every signed number, for sentences like "by X to Y"; twin Pt of every number 0.dddd: percentage points
+    if v[:1] in ("+", "-"): M[k + "U"] = v[1:]
+    if re.fullmatch(r"[+-]?0\.\d{4}", v): M[k + "Pt"] = pt(v)
+for t in ("HeadVsRfEq", "HeadVsMlpEq", "HeadVsGbEq", "HeadVsSvmEq"): M["vb" + t] = bd(M["v" + t], M["v" + t][0] == "-")  # hidden-layer table: the printed difference, in bold when the classical model is ahead (negative); after the twin loop on purpose, so no U / Pt twin is made
 with open(f"{OUT}/numbers.tex", "w") as f:
     f.write("% generated by scripts/make_tables.py: do not edit\n")
     for k, v in sorted(M.items()): f.write(f"\\newcommand{{\\{k}}}{{{v}}}\n")

@@ -1,0 +1,76 @@
+Edited-request tests: 120 of 120 cells. Datasets marked * were explored before the protocol was fixed and do not count in the decision rules.
+
+== 0. Do the models trained again give the stored outputs? ==
+  authors' ResNet        cells 40   confusion counts equal 40   probabilities identical 40 of 40 compared   largest difference 0.00e+00
+  ResNet + hidden layer  cells 40   confusion counts equal 40   probabilities identical 40 of 40 compared   largest difference 0.00e+00
+  GB + indicators        cells 40   confusion counts equal 40   probabilities identical 40 of 40 compared   largest difference 0.00e+00
+
+== 1. Share of grants kept (among the request-operation pairs granted before the edit; mean over 5 seeds) ==
+   dataset  k  visible  cases | model                  | one match removed: kept (granted before -> after) | reference edit: kept | user swapped: kept (cases) | natural requests below k granted
+   11k*     3       8   1124 | authors' ResNet        | 0.867 (0.563 -> 0.505)                    | 0.940                | 0.272 (1862)              | 0.0107
+   11k*     3       8   1124 | ResNet + hidden layer  | 0.865 (0.563 -> 0.507)                    | 0.938                | 0.192 (1862)              | 0.0053
+   11k*     3       8   1124 | GB + indicators        | 0.590 (0.564 -> 0.346)                    | 0.913                | 0.037 (1862)              | 0.0009
+   12k*     2       8     82 | authors' ResNet        | 0.813 (0.734 -> 0.605)                    | 0.919                | 0.254 (1896)              | 0.0026
+   12k*     2       8     82 | ResNet + hidden layer  | 0.863 (0.749 -> 0.650)                    | 0.922                | 0.159 (1896)              | 0.0005
+   12k*     2       8     82 | GB + indicators        | 0.672 (0.750 -> 0.504)                    | 0.879                | 0.015 (1896)              | 0.0000
+   19k      3       6    760 | authors' ResNet        | 0.745 (0.586 -> 0.459)                    | 0.838                | 0.148 (3012)              | 0.0039
+   19k      3       6    760 | ResNet + hidden layer  | 0.575 (0.587 -> 0.354)                    | 0.843                | 0.053 (3012)              | 0.0026
+   19k      3       6    760 | GB + indicators        | 0.291 (0.590 -> 0.173)                    | 0.835                | 0.029 (3012)              | 0.0028
+   21k      2       5    614 | authors' ResNet        | 0.396 (0.791 -> 0.319)                    | 0.954                | 0.119 (2891)              | 0.0066
+   21k      2       5    614 | ResNet + hidden layer  | 0.363 (0.796 -> 0.290)                    | 0.961                | 0.084 (2891)              | 0.0047
+   21k      2       5    614 | GB + indicators        | 0.220 (0.807 -> 0.177)                    | 0.974                | 0.031 (2891)              | 0.0073
+   20k      2       5    926 | authors' ResNet        | 0.400 (0.521 -> 0.270)                    | 0.950                | 0.345 (3067)              | 0.0020
+   20k      2       5    926 | ResNet + hidden layer  | 0.213 (0.514 -> 0.167)                    | 0.960                | 0.077 (3067)              | 0.0001
+   20k      2       5    926 | GB + indicators        | 0.103 (0.545 -> 0.105)                    | 0.970                | 0.031 (3067)              | 0.0000
+   22k      3       3   1108 | authors' ResNet        | 0.558 (0.520 -> 0.482)                    | 0.880                | 0.412 (3733)              | 0.0092
+   22k      3       3   1108 | ResNet + hidden layer  | 0.537 (0.515 -> 0.486)                    | 0.909                | 0.433 (3733)              | 0.0071
+   22k      3       3   1108 | GB + indicators        | 0.352 (0.516 -> 0.359)                    | 0.937                | 0.143 (3733)              | 0.0225
+   28k      3       3    641 | authors' ResNet        | 0.748 (0.590 -> 0.595)                    | 0.859                | 0.657 (5043)              | 0.0140
+   28k      3       3    641 | ResNet + hidden layer  | 0.532 (0.596 -> 0.480)                    | 0.884                | 0.608 (5043)              | 0.0126
+   28k      3       3    641 | GB + indicators        | 0.566 (0.590 -> 0.483)                    | 0.890                | 0.671 (5043)              | 0.0107
+   32k      2       6    179 | authors' ResNet        | 0.299 (0.255 -> 0.091)                    | 0.985                | 0.399 (4873)              | 0.0009
+   32k      2       6    179 | ResNet + hidden layer  | 0.040 (0.256 -> 0.010)                    | 0.988                | 0.213 (4873)              | 0.0007
+   32k      2       6    179 | GB + indicators        | 0.000 (0.251 -> 0.000)                    | 0.821                | 0.172 (4873)              | 0.0005
+
+== 2. Rule A: one required match removed (six datasets; more than half kept in at least 5 -> 'does not treat a match as required'; less than half in at least 5 -> 'largely respects the rule'; else 'mixed') ==
+  authors' ResNet        kept per dataset [0.745, 0.396, 0.4, 0.558, 0.748, 0.299]   -> mixed
+  ResNet + hidden layer  kept per dataset [0.575, 0.363, 0.213, 0.537, 0.532, 0.04]   -> mixed
+  GB + indicators        kept per dataset [0.291, 0.22, 0.103, 0.352, 0.566, 0.0]   -> largely respects the rule
+
+== 3. Rule A applied to the user swap (six datasets; more than half kept in at least 5 -> 'does not treat a match as required'; less than half in at least 5 -> 'largely respects the rule'; else 'mixed') ==
+  authors' ResNet        kept per dataset [0.148, 0.119, 0.345, 0.412, 0.657, 0.399]   -> largely respects the rule
+  ResNet + hidden layer  kept per dataset [0.053, 0.084, 0.077, 0.433, 0.608, 0.213]   -> largely respects the rule
+  GB + indicators        kept per dataset [0.029, 0.031, 0.031, 0.143, 0.671, 0.172]   -> largely respects the rule
+
+== 4. Rule B: GB + indicators against the authors' ResNet, one required match removed (lower in at least 5 of 6 datasets AND paired t-test over the six, p < 0.05) ==
+  GB + indicators minus ResNet: mean -0.269; lower in 6 of 6; p = 0.0016   -> respects the rule more than the ResNet
+  (reported, no rule) ResNet + hidden layer minus ResNet: mean -0.148; lower in 6 of 6; p = 0.0142
+
+== 5. Rule C: lookup veto (helps a model on a dataset if FPR falls in at least 4 of 5 seeds and mean F1 does not fall; 'helps' if that holds on at least 5 of the 6 datasets) ==
+  authors' ResNet        11k*  FPR 0.0193 -> 0.0144 (lower in 5/5)   F1 0.9818 -> 0.9846   helps
+  authors' ResNet        12k*  FPR 0.0134 -> 0.0054 (lower in 5/5)   F1 0.9882 -> 0.9924   helps
+  authors' ResNet        19k   FPR 0.0409 -> 0.0389 (lower in 5/5)   F1 0.9467 -> 0.9479   helps
+  authors' ResNet        21k   FPR 0.0513 -> 0.0495 (lower in 5/5)   F1 0.9542 -> 0.9551   helps
+  authors' ResNet        20k   FPR 0.0647 -> 0.0634 (lower in 5/5)   F1 0.9243 -> 0.9249   helps
+  authors' ResNet        22k   FPR 0.1610 -> 0.1608 (lower in 5/5)   F1 0.8824 -> 0.8825   helps
+  authors' ResNet        28k   FPR 0.1057 -> 0.1057 (lower in 0/5)   F1 0.8820 -> 0.8820   no
+  authors' ResNet        32k   FPR 0.0408 -> 0.0407 (lower in 2/5)   F1 0.9589 -> 0.9589   no
+  -> authors' ResNet: helps on 4 of 6   -> not shown
+  ResNet + hidden layer  11k*  FPR 0.0127 -> 0.0107 (lower in 5/5)   F1 0.9878 -> 0.9889   helps
+  ResNet + hidden layer  12k*  FPR 0.0049 -> 0.0036 (lower in 5/5)   F1 0.9962 -> 0.9966   helps
+  ResNet + hidden layer  19k   FPR 0.0359 -> 0.0356 (lower in 5/5)   F1 0.9558 -> 0.9560   helps
+  ResNet + hidden layer  21k   FPR 0.0444 -> 0.0440 (lower in 5/5)   F1 0.9631 -> 0.9634   helps
+  ResNet + hidden layer  20k   FPR 0.0508 -> 0.0507 (lower in 2/5)   F1 0.9384 -> 0.9385   no
+  ResNet + hidden layer  22k   FPR 0.1516 -> 0.1513 (lower in 5/5)   F1 0.8944 -> 0.8945   helps
+  ResNet + hidden layer  28k   FPR 0.0888 -> 0.0888 (lower in 0/5)   F1 0.8984 -> 0.8984   no
+  ResNet + hidden layer  32k   FPR 0.0316 -> 0.0315 (lower in 4/5)   F1 0.9656 -> 0.9656   helps
+  -> ResNet + hidden layer: helps on 4 of 6   -> not shown
+  GB + indicators        11k*  FPR 0.0076 -> 0.0072 (lower in 5/5)   F1 0.9928 -> 0.9928   helps
+  GB + indicators        12k*  FPR 0.0033 -> 0.0030 (lower in 4/5)   F1 0.9978 -> 0.9976   no
+  GB + indicators        19k   FPR 0.0311 -> 0.0305 (lower in 5/5)   F1 0.9625 -> 0.9629   helps
+  GB + indicators        21k   FPR 0.0463 -> 0.0457 (lower in 5/5)   F1 0.9664 -> 0.9667   helps
+  GB + indicators        20k   FPR 0.0653 -> 0.0653 (lower in 0/5)   F1 0.9331 -> 0.9331   no
+  GB + indicators        22k   FPR 0.1533 -> 0.1533 (lower in 0/5)   F1 0.9066 -> 0.9066   no
+  GB + indicators        28k   FPR 0.0703 -> 0.0703 (lower in 0/5)   F1 0.9104 -> 0.9104   no
+  GB + indicators        32k   FPR 0.0308 -> 0.0308 (lower in 0/5)   F1 0.9661 -> 0.9661   no
+  -> GB + indicators: helps on 2 of 6   -> not shown

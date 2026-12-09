@@ -1,0 +1,59 @@
+{
+ "exp": "values",
+ "ds": "u5k-r5k-auth12k",
+ "seed": 1,
+ "group": "resnet_head",
+ "tiny": false,
+ "protocol": "paper (released-code columns)",
+ "torch": "2.14.1",
+ "h": 2,
+ "side": "resource",
+ "codes": [
+  30,
+  48
+ ],
+ "draws": 1,
+ "eligible": 51,
+ "clean_share": 0.5470449172576832,
+ "n_train": 7425,
+ "set_sizes": {
+  "warm": 1310,
+  "resource_side": 3955
+ },
+ "set_ok": [
+  true,
+  true
+ ],
+ "models": {
+  "resnet_head": {
+   "depth": 8,
+   "epochs": 60,
+   "final_train_loss": 0.0010592707707891586,
+   "seconds": 541,
+   "per_set": {
+    "warm": {
+     "tn": 2731,
+     "fp": 12,
+     "fn": 11,
+     "tp": 2486,
+     "precision": 0.9951961569255404,
+     "tpr": 0.9955947136563876,
+     "fpr": 0.004374772147283996,
+     "f1": 0.9953953953953953,
+     "acc": 0.9956106870229008
+    },
+    "resource_side": {
+     "tn": 8784,
+     "fp": 380,
+     "fn": 99,
+     "tp": 6557,
+     "precision": 0.9452212772091683,
+     "tpr": 0.9851262019230769,
+     "fpr": 0.04146660846791794,
+     "f1": 0.9647612741852424,
+     "acc": 0.9697218710493046
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,21 @@
+\begin{tabular}{llrrrr}
+\toprule
+Baseline & Setting & F1 & \shortstack{Tuned ResNet\\minus baseline} & \shortstack{Datasets won\\by tuned ResNet} & $p$ \\
+\midrule
+RF & tuned & 0.9196 & +0.0232$^{*}$ & 8 of 8 & 0.0045 \\
+GB & tuned & 0.9364 & +0.0064 & 6 of 8 & 0.0621 \\
+MLP & tuned & 0.9380 & +0.0048 & 6 of 8 & 0.0535 \\
+SVM & tuned & 0.9338 & +0.0090$^{*}$ & 5 of 8 & 0.0499 \\
+\midrule
+RF & tuned + indicators & \textbf{0.9489} & \textbf{-0.0061} & 1 of 8 & 0.1063 \\
+GB & tuned + indicators & \textbf{0.9545} & \textbf{-0.0117}$^{*}$ & 0 of 8 & 0.0095 \\
+MLP & tuned + indicators & \textbf{0.9475} & \textbf{-0.0047} & 2 of 8 & 0.0733 \\
+SVM & tuned + indicators & \textbf{0.9541} & \textbf{-0.0113}$^{*}$ & 0 of 8 & 0.0012 \\
+\midrule
+MLP & default, one-hot & 0.9349 & +0.0079$^{*}$ & 7 of 8 & 0.0176 \\
+SVM & default, one-hot & 0.9258 & +0.0170$^{*}$ & 8 of 8 & 0.0074 \\
+\midrule
+MLP & default, one-hot + indicators & \textbf{0.9442} & \textbf{-0.0015} & 2 of 8 & 0.5630 \\
+SVM & default, one-hot + indicators & \textbf{0.9508} & \textbf{-0.0080}$^{*}$ & 1 of 8 & 0.0110 \\
+\bottomrule
+\end{tabular}
