@@ -264,3 +264,31 @@ D and E can show whether the published ResNets are consistent with networks that
 ### Cost
 
 Sixteen GPU fits (3 + 5 + 8), at most six at a time. An estimate from the stored timings is about four hours. Extra seeds for F would add sixteen fits.
+
+## Addition of 11 December 2026 (evening). The default baselines with all metadata exposed
+
+One experiment follows a second review of the paper. This note was written before any code or run of it.
+
+### Why
+
+On the six datasets with more than 8 metadata fields per side, the released code shows the network only 8 of them, and our default RF, SVM and MLP read the same columns. With those columns they reproduce the published baselines closely (the RF to within about 0.003). In Experiments D and E (11 December) the ResNet with all metadata reproduced the published value on 28k and came within 0.01 of it on 19k, 21k and 32k. So the published ResNet may have seen more columns than the published baselines did. If the baselines also see all columns, part of the published gap between the ResNet and a baseline would disappear. The published gap between the ResNet and the random forest on 28k is 9.5 points.
+
+### The runs
+
+**G, default baselines with all metadata.** The paper's default baselines (group `theirs`: RF, SVM and MLP on integer codes, library defaults, as in E1) with every metadata field of both sides visible (`--expose-all`), on 19k, 20k, 21k, 22k, 28k and 32k, seeds 0 to 4, on the CPU. Results in `results/p1`. Thirty cells.
+
+### Rules, fixed before the runs
+
+For each dataset and baseline, the gain is the mean F1 over the five seeds with all metadata minus the stored E1 mean with the released columns.
+
+- **G1.** The extra columns matter to a baseline on a dataset if its gain is at least 0.005.
+- **G2.** The published gap between the ResNet and the random forest on 28k (9.5 points) is partly a column effect if the RF gain on 28k is at least 0.02. The paper then reports that gain in points and as a share of the published gap.
+- Our expectation, written before the run: RF gains of 3 to 5 points on 28k, about 1 to 2 points on 21k and 22k, and under 0.5 points on 19k, 20k and 32k. We have no expectation for the SVM and the MLP.
+
+### What it can and cannot show
+
+It shows how much the default baselines gain from the extra columns. It cannot show what the authors gave their baselines or their ResNet.
+
+### Cost
+
+Thirty CPU jobs, eight at a time. An estimate is about one hour; the stored cells of these baselines do not record timings.
