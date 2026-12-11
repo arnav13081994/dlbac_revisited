@@ -29,11 +29,12 @@ smoke:  ## every model group (and the three edited-request groups) once on a tin
 	for k in 0 1; do $(PY) src/dlbac_revisited/run_cell.py search --ds $(DS) --cfg $$k --tiny --out $(SMOKE)/$(DS)_cfg$$k.json || exit 1; done
 	$(PY) src/dlbac_revisited/run_cell.py main --ds $(DS) --seed 0 --group resnet_tuned --tiny --search $(SMOKE) --out $(SMOKE)/resnet_tuned.json
 
-test:  ## self-checks of the analysis, of the edited-request tests, of the value hold-out, of the linear head and --expose-all (the column check needs DLBAC_DATA) and of the job queue; the pre-fix queue must fail the last one
+test:  ## self-checks of the analysis, of the edited-request tests, of the value hold-out, of the linear head and --expose-all (the column check needs DLBAC_DATA), of the false-grant threshold and of the job queue; the pre-fix queue must fail the last one
 	$(PY) tests/test_analyze.py
 	$(PY) tests/test_edited.py
 	$(PY) tests/test_values.py
 	$(PY) tests/test_exposure.py
+	$(PY) tests/test_false_grants.py
 	$(PY) tests/test_jobqueue.py
 	! $(PY) tests/test_jobqueue.py tests/fixtures/cpu_queue_prefix.py
 

@@ -1,0 +1,13 @@
+\begin{tabular}{lrrr}
+\toprule
+Model & Wrong grants (\%) & Change vs ResNet & Datasets lower \\
+\midrule
+ResNet (authors') & 8.4 & -- & -- \\
+GB (tuned) & 9.6 & +13.7\% & 3 of 8 \\
+MLP (tuned) & 9.0 & +6.3\% & 3 of 8 \\
+ResNet + hidden layer & 6.9 & -18.3\% & 8 of 8 \\
+RF (tuned) + indicators & \textbf{7.3} & -13.3\% & 6 of 8 \\
+MLP (tuned) + indicators & \textbf{7.1} & -15.8\% & 6 of 8 \\
+GB (tuned) + indicators & \textbf{6.0} & -29.4\% & 8 of 8 \\
+\bottomrule
+\end{tabular}

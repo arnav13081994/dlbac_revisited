@@ -17,6 +17,7 @@ The authors' repository (data, released code, shipped weights) comes in as the g
 | Level | Command | What it does | Cost |
 | --- | --- | --- | --- |
 | L0 | `make report` | Rebuilds every report, table and number in the paper from the stored result files in `results/`. | seconds, CPU |
+| L0 cache | `DLBAC_STORED=<folder with e1 f1 g1> python -I scripts/false_grants.py` | Rewrites `paper/generated/false_grants.csv`, which `make report` reads instead of the per-decision arrays; needs the stored `.npz` arrays (GitHub release `stored-arrays-v1`). | seconds, CPU |
 | L1 | `make test smoke e2` | Self-checks of the analysis and the job queue; every model group once on a tiny slice; the port check (our PyTorch ResNet with the authors' shipped weights must give their confusion counts 4746, 87, 50, 3885). | about a minute, CPU |
 | L2 | one line of `jobs/*.txt` | One cell of the experiment, for example `u4k-r4k-auth11k`, seed 0. | about 6 minutes for the ResNet cell when run alone (the stored runs, several at a time, recorded about 16 minutes); the tuned classical models took about 80 minutes recorded |
 | L3 | all of `jobs/*.txt` | The full experiments: 999 result cells. | hundreds of hours of job time in total (the stored runs ran several jobs at a time) |
