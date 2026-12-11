@@ -232,3 +232,35 @@ It can show that a narrower or more briefly trained network gives the published 
 ### Cost
 
 Thirty-two training runs of a small network on the CPU: one per width and dataset, scored after 10, 30 and 60 epochs.
+
+## Addition of 11 December 2026. Hidden metadata exposed, and a linear control for the hidden layer
+
+Three small experiments follow a review of the paper. They are about two open points: why our ResNet is far below the published value on 28k, and what the hidden layer of Experiment E5 adds. This note was written before any code or run of these experiments.
+
+### Why
+
+On the six datasets with more than 8 metadata fields per side, the released code hides some of the fields from the network (`docs/gotchas.md`, item 1). We follow the code. On 28k our ResNet reaches F1 0.882 (five seeds, E1), while the published value is 0.957. The DLBAC paper says that every algorithm gets worse as more metadata are hidden, except on 28k (Sec. 5.2.1). An earlier diagnostic outside this repository found F1 0.959 on 28k with all 13 metadata exposed at depth 56. No stored result here backs it. We also do not know whether the same holds on the other five datasets, where our ResNet differs from the published value by up to 1.5 points.
+
+The hidden layer of E5 raised F1 by 0.0101 over the authors' network. It adds depth, parameters and a non-linearity at once. A linear control separates the non-linearity from the extra depth and parameters.
+
+### The runs
+
+All runs use the authors' own train and test files, the released recipe (depth 8 on 11k and 12k, depth 56 otherwise) and the GPU.
+
+- **D, 28k with all metadata.** Group `resnet`, all 13 metadata fields per side visible (`--expose-all`), depth 56, seeds 0, 1 and 2. Results in `results/o1`.
+- **E, the other five datasets with hidden metadata.** The same on 19k, 20k, 21k, 22k and 32k, seed 0. Results in `results/o2`.
+- **F, linear control.** The output layer is Linear(64, 128) followed by Linear(128, 4), without a ReLU (group `resnet_linhead`). Everything else as the authors' ResNet, with the released-code columns. All eight datasets, seed 0. Results in `results/o3`. If the rule below gives no verdict, seeds 1 and 2 are added for all eight datasets.
+
+### Rules, fixed before the runs
+
+- **D.** The published 28k ResNet (F1 0.957) is reproduced by an exposed network if the mean F1 over seeds 0 to 2 is within 0.01 of 0.957. If not, exposure alone does not reproduce it, and the paper says so. We also report the change from the stored five-seed mean with hidden metadata (0.882).
+- **E.** For each dataset, the published ResNet is consistent with a network that saw all metadata if the exposed F1 is within 0.01 of the published value (19k 0.953, 20k 0.915, 21k 0.968, 22k 0.897, 32k 0.970). If the exposed F1 is more than 0.01 above it, the published network did not see all metadata on that dataset. If it is more than 0.01 below it, exposure does not explain the dataset. We also report the gain over the stored E1 value of the same seed. Our expectation, written before the run: gains below one point on 19k and 32k, and gains of two to four points on 21k and 22k that put the exposed network above the published value.
+- **F.** Let g be the mean over the eight datasets of the F1 of the E5 hidden layer (`resnet_head`) minus the F1 of the linear control, and l the mean of the linear control minus the authors' ResNet, all at the same seed. If l < 0.005 and g >= 0.005, the gain of the hidden layer is due to its non-linearity. If l >= 0.005 and g < 0.005, extra parameters or depth explain it. In every other case the result is open and seeds 1 and 2 are added. If the three-seed means still give no verdict, the paper calls the control inconclusive.
+
+### What it can and cannot show
+
+D and E can show whether the published ResNets are consistent with networks that saw all metadata. They cannot show what the authors did. F separates the non-linearity from extra parameters and depth in the output layer only. The seed spread of the ResNet is about 0.001 F1 (E1), so one seed is enough for differences of 0.005 or more.
+
+### Cost
+
+Sixteen GPU fits (3 + 5 + 8), at most six at a time. An estimate from the stored timings is about four hours. Extra seeds for F would add sixteen fits.
