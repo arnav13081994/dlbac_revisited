@@ -67,12 +67,12 @@ class Res(nn.Module):
 
 
 class ResNetV1(nn.Module):  # Keras ResNet v1, depth 6n+2, 3 stacks of n blocks (16/32/64 filters), GAP, Dense(n_out) (sigmoid applied outside)
-    def __init__(s, depth, n_out, tf_same=False, extra=0, hidden=0):  # extra > 0: ResNet+eq, `extra` features are concatenated to the pooled 64-d vector before the output layer (our addition, not the authors'); hidden > 0: the output layer becomes Linear-ReLU-Linear (follow-up E5, with or without `extra`)
+    def __init__(s, depth, n_out, tf_same=False, extra=0, hidden=0, linear=False):  # extra > 0: ResNet+eq, `extra` features are concatenated to the pooled 64-d vector before the output layer (our addition, not the authors'); hidden > 0: the output layer becomes Linear-ReLU-Linear (follow-up E5, with or without `extra`); hidden > 0 and linear: Linear-Linear without the ReLU (linear control of the 11 Dec 2026 addition in docs/plan_followups.md)
         super().__init__(); assert (depth - 2) % 6 == 0; n = (depth - 2) // 6
         blocks, i = [], 16
         for stack, o in enumerate((16, 32, 64)):
             for b in range(n): blocks.append(Res(i, o, 2 if (stack > 0 and b == 0) else 1, tf_same)); i = o
-        s.stem, s.blocks, s.out = cbr(1, 16, tf=tf_same), nn.Sequential(*blocks), (nn.Linear(64 + extra, n_out) if hidden == 0 else nn.Sequential(nn.Linear(64 + extra, hidden), nn.ReLU(), nn.Linear(hidden, n_out)))
+        s.stem, s.blocks, s.out = cbr(1, 16, tf=tf_same), nn.Sequential(*blocks), (nn.Linear(64 + extra, n_out) if hidden == 0 else nn.Sequential(nn.Linear(64 + extra, hidden), *([] if linear else [nn.ReLU()]), nn.Linear(hidden, n_out)))
         for m in s.modules():
             if isinstance(m, (nn.Conv2d, nn.Linear)): nn.init.kaiming_normal_(m.weight, nonlinearity="relu"); nn.init.zeros_(m.bias)
     def forward(s, x, ex=None):
@@ -93,10 +93,10 @@ def metrics(P, Y, t=.5):
     return dict(tn=tn, fp=fp, fn=fn, tp=tp, precision=tp / max(tp + fp, 1), tpr=tp / max(tp + fn, 1), fpr=fp / max(fp + tn, 1), f1=2 * tp / max(2 * tp + fp + fn, 1), acc=(tp + tn) / len(y))
 
 
-def train_resnet(Etr, Ytr, Ete, depth, seed, device="cpu", epochs=None, bs=16, log=None, Yte=None, tf_same=False, ex_tr=None, ex_te=None, hidden=0, rate=1e-3, l2=1e-4):  # rate: initial learning rate; l2: Keras l2() penalty on the convolution kernels (released: 1e-4)
+def train_resnet(Etr, Ytr, Ete, depth, seed, device="cpu", epochs=None, bs=16, log=None, Yte=None, tf_same=False, ex_tr=None, ex_te=None, hidden=0, rate=1e-3, l2=1e-4, linear=False):  # linear: see ResNetV1; rate: initial learning rate; l2: Keras l2() penalty on the convolution kernels (released: 1e-4)
     torch.manual_seed(seed); rng = np.random.default_rng(seed)
     ep_n, lr_of = recipe(depth, epochs, rate)
-    X = torch.tensor(Etr).to(device); Y = torch.tensor(Ytr, dtype=torch.float32).to(device); net = ResNetV1(depth, Ytr.shape[1], tf_same, 0 if ex_tr is None else ex_tr.shape[1], hidden).to(device); EX = None if ex_tr is None else torch.tensor(ex_tr, dtype=torch.float32).to(device)
+    X = torch.tensor(Etr).to(device); Y = torch.tensor(Ytr, dtype=torch.float32).to(device); net = ResNetV1(depth, Ytr.shape[1], tf_same, 0 if ex_tr is None else ex_tr.shape[1], hidden, linear).to(device); EX = None if ex_tr is None else torch.tensor(ex_tr, dtype=torch.float32).to(device)
     dec = [q for q in net.parameters() if q.dim() == 4]; rest = [q for q in net.parameters() if q.dim() != 4]
     opt = torch.optim.Adam([{"params": dec, "weight_decay": 2 * l2}, {"params": rest, "weight_decay": 0.}], rate)  # coupled L2 of 2*l2*w == Keras l2(l2) on conv kernels (released: 2e-4 for l2 = 1e-4)
     n, hist = len(X), []

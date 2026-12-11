@@ -1,12 +1,13 @@
 """Experiments on the authors' own datasets (analysis plan: docs/analysis_plan.md). One job = one (experiment, dataset, seed, model group); it writes <out>.json (metrics) and <out>.npz (per-decision probabilities and predictions).
-  main   : the authors' own train/test files.                groups: resnet | resnet_eq | resnet_head | resnet_eq_head | resnet_tuned | theirs | theirs_eq | theirs_onehot | tuned | svm | mlp_probe  (--ds amazon1 also works: one resource field and one operation, so no *_eq groups, no svm; depth-8 ResNet, binary encoding of the metadata as in the paper)
+  main   : the authors' own train/test files.                groups: resnet | resnet_eq | resnet_head | resnet_eq_head | resnet_linhead | resnet_tuned | theirs | theirs_eq | theirs_onehot | tuned | svm | mlp_probe  (--ds amazon1 also works: one resource field and one operation, so no *_eq groups, no svm; depth-8 ResNet, binary encoding of the metadata as in the paper)
   cold   : E3, entity hold-out (warm / user-cold / resource-cold / both-cold test sets); --seed is the split seed AND the model seed
   layout : E4, column / field permutations of the one-hot grid (their ResNet-8 and the paper's MLP configuration).   --cond none|same|user|fields  --model resnet|mlp
   values : experiment B (docs/plan_followups.md), h attribute VALUES (codes) held out of training; --seed is the split seed AND the model seed   --h 2  --side both|user|resource  (warm + user_value / resource_value / both_value, or warm + user_side / resource_side)
   search : experiment C (docs/plan_followups.md), one configuration of the ResNet search (--cfg 0-11 of GRIDS["resnet"]) trained on 80% of the TRAINING rows and scored on the other 20%; seed 0 only; the test file is not scored. group resnet_tuned (main) then refits the best of the 12 stored searches (--search DIR, default results/m0)
 "Their model" = the released recipe (depth 8 for the two datasets with 8+8 metadata, else 56; epochs, batch, schedule, L2 as in dlbac.recipe) in PyTorch with TensorFlow 'same' padding (validated by src/dlbac_revisited/port_check.py).
 resnet_eq = our addition: the 64 indicators 1[user field i == resource field j] are concatenated to the pooled 64-d vector before the output layer. tuned = RF / GB / one-hot MLP, each without and with the indicators, 12-config grid chosen on a 20% validation split of train.
-usage: python -I src/dlbac_revisited/run_cell.py main --ds u4k-r4k-auth11k --seed 0 --group tuned --out results/e1/u4k-r4k-auth11k_s0_tuned.json [--threads 1] [--device cpu|mps] [--tiny]"""
+resnet_linhead = follow-up of 11 Dec 2026 (docs/plan_followups.md, results/o3): the output layer of resnet_head without its ReLU, Linear(64, 128) - Linear(128, n_out), the linear control for the hidden layer. --expose-all (main, groups resnet | resnet_head | resnet_linhead only; results/o1, o2): ALL metadata fields of both sides are visible instead of the released code's 8 + 8, a diagnostic; the json protocol field says so; the depth rule is unchanged (it depends on the dataset only).
+usage: python -I src/dlbac_revisited/run_cell.py main --ds u4k-r4k-auth11k --seed 0 --group tuned --out results/e1/u4k-r4k-auth11k_s0_tuned.json [--threads 1] [--device cpu|mps] [--tiny] [--expose-all]"""
 import argparse, json, os, sys, time, warnings
 for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"): os.environ.setdefault(v, "1")  # before numpy/sklearn load: sklearn's OpenMP (HistGradientBoosting) ignores --threads, and with several jobs in parallel the spinning threads made one fit about 20x slower
 import numpy as np
@@ -47,10 +48,10 @@ def train_models(group, ds, seed, Xtr, Ytr, Etr, Xte, Ete, a):
     from sklearn.preprocessing import StandardScaler
     from sklearn.svm import SVC
     out = {}; t0 = time.time(); EQS = (False,) if ds.startswith("amazon") else (False, True)  # amazon1 has one resource field, so user-resource equality indicators are not defined there
-    if group in ("resnet", "resnet_eq", "resnet_head", "resnet_eq_head"):  # *_head (follow-up E5): output layer = Linear(64 + 64 eq, 128) - ReLU - Linear, with or without the indicators
+    if group in ("resnet", "resnet_eq", "resnet_head", "resnet_eq_head", "resnet_linhead"):  # *_head (follow-up E5): output layer = Linear(64 + 64 eq, 128) - ReLU - Linear, with or without the indicators; resnet_linhead: the same without the ReLU, no indicators
         eq = group.startswith("resnet_eq"); depth = 8 if (a.tiny or ds in D.SYNTHETIC[:2] or ds.startswith("amazon")) else 56  # released rule: depth 8 when no metadata are hidden
         if eq and ds.startswith("amazon"): raise SystemExit("equality indicators are not defined for amazon (one resource field)")
-        net, hist = D.train_resnet(Etr, Ytr, Ete, depth, seed, a.device, 2 if a.tiny else None, tf_same=True, ex_tr=eqf(Xtr) if eq else None, ex_te=eqf(Xte) if eq else None, hidden=128 if group.endswith("_head") else 0)
+        net, hist = D.train_resnet(Etr, Ytr, Ete, depth, seed, a.device, 2 if a.tiny else None, tf_same=True, ex_tr=eqf(Xtr) if eq else None, ex_te=eqf(Xte) if eq else None, hidden=128 if group.endswith("head") else 0, linear=group == "resnet_linhead")
         out[group] = (D.predict(net, Ete, a.device, ex=eqf(Xte) if eq else None), {"depth": depth, "epochs": len(hist), "final_train_loss": hist[-1]["train_loss"], "seconds": round(time.time() - t0)})
     elif group == "resnet_tuned":  # experiment C: refit, on all training rows, the configuration with the best validation F1 among the search cells a.search/{ds}_cfg{k}.json (seed 0); np.argmax returns the first maximum, so a tie goes to the lowest k
         fs = []
@@ -160,9 +161,11 @@ def permute(E, cond, seed):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("exp", choices=["main", "cold", "layout", "values", "search"]); p.add_argument("--ds", required=True); p.add_argument("--seed", type=int, default=0)
     p.add_argument("--group", default="resnet"); p.add_argument("--cond", default="none"); p.add_argument("--model", default="resnet"); p.add_argument("--h", type=int, default=2); p.add_argument("--side", choices=["both", "user", "resource"], default="both"); p.add_argument("--cfg", type=int, choices=range(len(GRIDS["resnet"]))); p.add_argument("--search", default="results/m0"); p.add_argument("--out", required=True)
-    p.add_argument("--threads", type=int, default=1); p.add_argument("--device", default="cpu", help="the stored results were produced with mps; cpu and cuda are untested for the full runs"); p.add_argument("--tiny", action="store_true", help="smoke test: 400 training rows, 2 epochs, 2 grid entries, depth 8"); a = p.parse_args()
+    p.add_argument("--threads", type=int, default=1); p.add_argument("--device", default="cpu", help="the stored results were produced with mps; cpu and cuda are untested for the full runs"); p.add_argument("--tiny", action="store_true", help="smoke test: 400 training rows, 2 epochs, 2 grid entries, depth 8")
+    p.add_argument("--expose-all", action="store_true", help="diagnostic (11 Dec 2026 follow-up): show the network ALL metadata fields instead of the released code's 8 + 8; main with groups resnet, resnet_head, resnet_linhead only"); a = p.parse_args()
+    if a.expose_all and (a.exp != "main" or a.group not in ("resnet", "resnet_head", "resnet_linhead")): raise SystemExit("--expose-all: only `main` with group resnet, resnet_head or resnet_linhead (the equality indicators and the baselines assume 8 + 8 visible fields)")
     import torch; torch.set_num_threads(a.threads)
-    Xtr, Ytr, Xte, Yte, kind = D.load(a.ds); meta = dict(exp=a.exp, ds=a.ds, seed=a.seed, group=a.group, tiny=a.tiny, protocol="paper (released-code columns)", torch=torch.__version__)
+    Xtr, Ytr, Xte, Yte, kind = D.load(a.ds, a.expose_all); meta = dict(exp=a.exp, ds=a.ds, seed=a.seed, group=a.group, tiny=a.tiny, protocol="all metadata exposed (diagnostic)" if a.expose_all else "paper (released-code columns)", torch=torch.__version__)
     if a.exp == "main":
         if a.tiny: Xtr, Ytr, Xte, Yte = Xtr[:400], Ytr[:400], Xte[:200], Yte[:200]
         Etr, Ete = D.encode(Xtr, Xte, kind); outs = train_models(a.group, a.ds, a.seed, Xtr, Ytr, Etr, Xte, Ete, a); meta.update(n_train=len(Xtr), n_test=len(Xte)); save(a.out, meta, Yte, outs)

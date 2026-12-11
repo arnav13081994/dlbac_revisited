@@ -1,0 +1,28 @@
+{
+ "exp": "main",
+ "ds": "u4k-r6k-auth28k",
+ "seed": 0,
+ "group": "resnet",
+ "tiny": false,
+ "protocol": "all metadata exposed (diagnostic)",
+ "torch": "2.14.1",
+ "n_train": 23001,
+ "n_test": 5750,
+ "models": {
+  "resnet": {
+   "tn": 11620,
+   "fp": 478,
+   "fn": 441,
+   "tp": 10461,
+   "precision": 0.9563031355699789,
+   "tpr": 0.9595487066593286,
+   "fpr": 0.039510662919490826,
+   "f1": 0.9579231720159334,
+   "acc": 0.9600434782608696,
+   "depth": 56,
+   "epochs": 30,
+   "final_train_loss": 0.03278619184673256,
+   "seconds": 3626
+  }
+ }
+}

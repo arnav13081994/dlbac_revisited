@@ -1,0 +1,28 @@
+{
+ "exp": "main",
+ "ds": "u5k-r5k-auth19k",
+ "seed": 0,
+ "group": "resnet_linhead",
+ "tiny": false,
+ "protocol": "paper (released-code columns)",
+ "torch": "2.14.1",
+ "n_train": 15628,
+ "n_test": 3907,
+ "models": {
+  "resnet_linhead": {
+   "tn": 8535,
+   "fp": 375,
+   "fn": 339,
+   "tp": 6379,
+   "precision": 0.9444773467574771,
+   "tpr": 0.9495385531408157,
+   "fpr": 0.04208754208754209,
+   "f1": 0.9470011876484561,
+   "acc": 0.9543127719477861,
+   "depth": 56,
+   "epochs": 30,
+   "final_train_loss": 0.03254178256318588,
+   "seconds": 2261
+  }
+ }
+}

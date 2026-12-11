@@ -10,6 +10,7 @@
   jobs/resnet_search_gpu.txt                        experiment C (docs/plan_followups.md, results/m0): 12 ResNet configurations (depth 8/20/56 x rate x L2 penalty) on 80% of the training rows of each dataset, seed 0, scored on the other 20%; 96 jobs
   jobs/resnet_tuned_gpu.txt                         experiment C refits (results/m1): group resnet_tuned = the best of the 12 searches of that dataset, all training rows, seeds 0-4; 40 jobs, start only after the 96 searches have finished
   jobs/mlp_probe_cpu.txt                            probe of the published MLP (docs/plan_followups.md, 9 Dec 2026, results/n1): Keras-default four-layer MLP, widths 16-128, scored after 10, 30 and 60 epochs; seed 0, 8 jobs
+  jobs/exposure_gpu.txt                             follow-up of 11 Dec 2026 (docs/plan_followups.md): results/o1 = 28k with all metadata exposed (--expose-all, seeds 0-2), o2 = the other five hidden-metadata datasets exposed (seed 0), o3 = the linear-head control (group resnet_linhead, all eight datasets, seed 0); 16 jobs
 Seed-major within each phase, so partial results cover all 8 datasets early. The stored results in results/ came from exactly these lines.
 usage: python -I src/dlbac_revisited/joblists.py [--python ./.venv/bin/python] [--device mps] [--results results] [--jobs jobs]"""
 import argparse, os, re
@@ -48,8 +49,9 @@ lists = {
     "edited_gpu": [i1(d, s, g, True) for s in range(5) for d in DEPTH8 for g in ("resnet", "resnet_head")] + [i1(d, s, g, True) for s in range(5) for d in DS[2:] for g in ("resnet", "resnet_head")],
     "edited_cpu": [i1(d, s, "gb_tuned_eq", False) for s in range(5) for d in DS], "default_onehot_cpu": j1(),
     "values_pilot_gpu": k0(["resnet", "resnet_head"], True), "values_pilot_cpu": k0(["tuned", "svm"], False),
-    "resnet_search_gpu": [m0(d, k) for d in DS for k in range(12)], "resnet_tuned_gpu": [job("m1", d, s, "resnet_tuned", ("main", "--group resnet_tuned"), True) for s in range(5) for d in DS], "mlp_probe_cpu": n1()}
-expected = {"main_gpu": 168, "main_cpu": 144, "followup_gpu": 104, "followup_cpu": 64, "followup_gpu_cold_head": 24, "default_eq_cpu": 40, "amazon_gpu": 5, "amazon_cpu": 10, "edited_gpu": 80, "edited_cpu": 40, "default_onehot_cpu": 40, "values_pilot_gpu": 60, "values_pilot_cpu": 60, "resnet_search_gpu": 96, "resnet_tuned_gpu": 40, "mlp_probe_cpu": 8}
+    "resnet_search_gpu": [m0(d, k) for d in DS for k in range(12)], "resnet_tuned_gpu": [job("m1", d, s, "resnet_tuned", ("main", "--group resnet_tuned"), True) for s in range(5) for d in DS], "mlp_probe_cpu": n1(),
+    "exposure_gpu": [job("o1", "u4k-r6k-auth28k", s, "resnet_all", ("main", "--group resnet --expose-all"), True) for s in range(3)] + [job("o2", d, 0, "resnet_all", ("main", "--group resnet --expose-all"), True) for d in ("u5k-r5k-auth19k", "u4k-r7k-auth20k", "u4k-r4k-auth21k", "u4k-r4k-auth22k", "u6k-r6k-auth32k")] + [job("o3", d, 0, "resnet_linhead", ("main", "--group resnet_linhead"), True) for d in DS]}
+expected = {"main_gpu": 168, "main_cpu": 144, "followup_gpu": 104, "followup_cpu": 64, "followup_gpu_cold_head": 24, "default_eq_cpu": 40, "amazon_gpu": 5, "amazon_cpu": 10, "edited_gpu": 80, "edited_cpu": 40, "default_onehot_cpu": 40, "values_pilot_gpu": 60, "values_pilot_cpu": 60, "resnet_search_gpu": 96, "resnet_tuned_gpu": 40, "mlp_probe_cpu": 8, "exposure_gpu": 16}
 os.makedirs(a.jobs, exist_ok=True)
 for name, L in lists.items():
     assert all(re.search(r" --out \S+\.json > \S+\.log 2>&1$", c) for c in L), "--out must be the last python argument (jobqueue.py live() relies on it)"
