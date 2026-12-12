@@ -27,7 +27,7 @@ FS = lambda m, s, key="f1": np.array([R[(d, s)][m][key] for d in DS])  # (8,) on
 CF = lambda m, s: A.ds_mean(RC, m, lambda r: (r["per_set"].get(s) or {}).get("f1"))
 for m in NAME: assert not np.isnan(F(m)).any(), f"missing cells for {m}"
 M = {}  # macro name -> text
-f4 = lambda x: f"{x:.4f}"; sgn = lambda x: f"{x:+.4f}"; pf = lambda p: "$<$0.001" if p < 0.001 else f"{p:.3f}"; pf4 = lambda p: "$<$0.0001" if p < 0.0001 else f"{p:.4f}"
+f4 = lambda x: f"{x:.4f}"; sgn = lambda x: f"{x:+.4f}" if round(x, 4) != 0 else "0.0000"; pf = lambda p: "$<$0.001" if p < 0.001 else f"{p:.3f}"; pf4 = lambda p: "$<$0.0001" if p < 0.0001 else f"{p:.4f}"
 for m in NAME: M["f" + camel(m)] = f4(F(m).mean())
 bd = lambda s, on=True: f"\\textbf{{{s}}}" if on else s; star = lambda p: "$^{*}$" if p < .05 else ""  # table marks: bold, and a star on a difference with p < 0.05 (unrounded p)
 def best(vals, nd=4, low=False):  # vals formatted to nd decimals, the best one (highest; lowest when low) in bold, and every value that equals it after rounding
@@ -95,6 +95,7 @@ with open(f"{OUT}/seed_check.csv", "w", newline="") as f:
     [w.writerow([x if not isinstance(x, float) else f"{x:.4f}" for x in r]) for r in rowsS]
 M["seedOrderConfig"] = f"all {len(seeds)} seeds" if ok_cfg else "not in every seed"; M["seedOrderIndicators"] = f"all {len(seeds)} seeds" if ok_ind else "not in every seed"; M["nSeeds"] = str(len(seeds))
 sd = lambda m: float(np.std([FS(m, s).mean() for s in seeds], ddof=1)); M["seedSdResnet"] = f4(sd("resnet"))
+M["seedSdDsResnet"] = f4(np.std([FS("resnet", s) for s in seeds], axis=0, ddof=1).mean())  # authors' ResNet: the standard deviation over seeds, averaged over the 8 datasets
 print("per seed: tuned > default for RF, MLP, SVM:", ok_cfg, "| indicators raise every family, default and tuned:", ok_ind, "| ResNet std over seeds of the 8-dataset mean:", M["seedSdResnet"])
 
 # ---------- Figure data ----------
@@ -116,6 +117,7 @@ with open(f"{OUT}/tab_reproduction.tex", "w") as f:
     f.write("\\bottomrule\n\\end{tabular}\n")
 print("outside the tolerance:", *outside, sep="\n  "); M["reproWithin"] = str(within); M["reproCells"] = str(n); M["reproTol"] = f"{tol:.2f}"
 dm = {k: float(np.mean([F(mine[k])[i] - T["datasets"][d][k]["f1"] for i, d in enumerate(DS)])) for k in mine}; M["reproMlpGap"] = sgn(dm["mlp"]); M["reproResnetGap"] = sgn(dm["dlbac_r"])
+gx = float(np.mean([F("resnet")[i] - T["datasets"][d]["dlbac_r"]["f1"] for i, d in enumerate(DS) if i != DS.index("u4k-r6k-auth28k")])); M["reproResnetGapX"] = sgn(gx); assert gx < 0, f"reproduction: our ResNet must be below the published one on average without 28k: {gx:+.4f}"  # without 28k
 print(f"our runs within {tol} of the chart-read published F1: {within} of {n} cells; mean (ours - paper): {({k: round(v, 3) for k, v in dm.items()})}")
 
 # ---------- Cold splits ----------
@@ -136,6 +138,7 @@ for aware in ("rf_tuned_eq", "gb_tuned_eq", "mlp_tuned_eq", "svm_tuned_eq"):
 cl = [(CF("resnet", s_) - CF("gb_tuned", s_)).mean() for s_ in A.COLD]; M["coldGbLeadMin"], M["coldGbLeadMax"] = sgn(min(cl)), sgn(max(cl))  # the ResNet's lead over the tuned GB on the three cold sets (smallest and largest), for the paper's "A to B points, not significant"
 # hold-out comparisons: difference of the means over datasets (paired t-test over the datasets), for the three cold sets
 CMP = [("ResNet minus tuned RF", "resnet", "rf_tuned"), ("ResNet minus tuned GB", "resnet", "gb_tuned"), ("ResNet minus tuned MLP", "resnet", "mlp_tuned"), ("ResNet minus tuned SVM", "resnet", "svm_tuned"), None,
+       ("ResNet + hidden layer minus tuned RF", "resnet_head", "rf_tuned"), ("ResNet + hidden layer minus tuned GB", "resnet_head", "gb_tuned"), ("ResNet + hidden layer minus tuned MLP", "resnet_head", "mlp_tuned"), ("ResNet + hidden layer minus tuned SVM", "resnet_head", "svm_tuned"), None,
        ("RF + indicators minus ResNet", "rf_tuned_eq", "resnet"), ("GB + indicators minus ResNet", "gb_tuned_eq", "resnet"), ("MLP + indicators minus ResNet", "mlp_tuned_eq", "resnet"), ("SVM + indicators minus ResNet", "svm_tuned_eq", "resnet"), None,
        ("ResNet + hidden layer minus RF + indicators", "resnet_head", "rf_tuned_eq"), ("ResNet + hidden layer minus GB + indicators", "resnet_head", "gb_tuned_eq"), ("ResNet + hidden layer minus MLP + indicators", "resnet_head", "mlp_tuned_eq"), ("ResNet + hidden layer minus SVM + indicators", "resnet_head", "svm_tuned_eq")]
 cold_p = {}
@@ -156,10 +159,19 @@ aw, hd = grp("RF + ind") + grp("GB + ind") + grp("MLP + ind") + grp("SVM + ind")
 M["coldAwareN"] = str(len(aw)); M["coldAwareSig"] = str(sum(cold_p[k] < .05 for k in aw)); M["coldHeadN"] = str(len(hd)); M["coldHeadSig"] = str(sum(cold_p[k] < .05 for k in hd))
 for nm, pre in (("Rf", "ResNet minus tuned RF"), ("Gb", "ResNet minus tuned GB"), ("Mlp", "ResNet minus tuned MLP"), ("Svm", "ResNet minus tuned SVM")):
     M["coldRes" + nm + "PMax"] = pf(max(cold_p[k] for k in grp(pre)))
+cht = {(x, s_): (CF("resnet_head", s_) - CF(f"{x.lower()}_tuned", s_)).mean() for x in ("Rf", "Gb", "Mlp", "Svm") for s_ in A.COLD}; chtP = {(x, s_): cold_p[(f"ResNet + hidden layer minus tuned {x.upper()}", s_)] for x, s_ in cht}  # hidden-layer ResNet minus the tuned models without indicators, on the three cold sets
+for (x, s_), v in cht.items(): M["cht" + x + camel(s_)] = sgn(v)
+M["chtMin"], M["chtMax"], M["chtN"] = sgn(min(cht.values())), sgn(max(cht.values())), str(len(cht)); M["chtSig"] = str(sum(p < .05 for p in chtP.values())); M["chtMlpUserP"] = pf(chtP[("Mlp", "user_cold")])
+M["chtLarger"] = str(sum(v > (F("resnet_head") - F(f"{x.lower()}_tuned")).mean() for (x, _), v in cht.items()))  # cold leads that are larger than the same model's lead on the authors' split
+assert len(cht) == 12 and all(v > 0 for v in cht.values()), f"cold sets: the hidden-layer ResNet must lead every tuned model without indicators on all three: {cht}"
+assert [k for k, p in chtP.items() if p >= .05] == [("Mlp", "user_cold")], f"cold sets: only the lead over the tuned MLP on user-cold may have p >= 0.05: {chtP}"
+assert M["chtLarger"] == "11", f"cold sets: 11 of the 12 leads of the hidden-layer ResNet must be larger than on the authors' split: {M['chtLarger']}"
+print("hidden-layer ResNet minus tuned models on the cold sets:", {f"{x} {s_}": (round(float(v), 4), round(float(chtP[(x, s_)]), 4)) for (x, s_), v in cht.items()}, "| p < 0.05:", M["chtSig"], "| larger than on the authors' split:", M["chtLarger"])
 print("hold-out comparisons with p < 0.05: equality-aware minus ResNet", M["coldAwareSig"], "of", M["coldAwareN"], "| hidden-layer minus equality-aware RF, GB, MLP", M["coldHeadSig"], "of", M["coldHeadN"])
 print("cold F1 (warm -> both-cold drop):", {m: (f4(CF(m, 'warm').mean()), f4(CF(m, 'both_cold').mean())) for m in cold_models})
 
 dl = F("resnet") - F("rf_theirs"); M["rfLeadLargeMinU"] = f4(dl[2:].min()); M["rfLeadLargeMaxU"] = f4(dl[2:].max())  # the six larger datasets (19k-32k), for the paper's "0.03 to 0.09 improvements over RF"
+M["rfLeadTwelve"] = sgn(dl[DS.index("u5k-r5k-auth12k")]); assert dl[DS.index("u5k-r5k-auth12k")] < 0, f"12k: the default RF must be ahead of the authors' ResNet, the exception the original authors report: {dl[DS.index('u5k-r5k-auth12k')]:+.4f}"
 for m_ in NAME: M["spread" + camel(m_)] = f4(F(m_).std(ddof=1))  # standard deviation of the per-dataset F1 over the 8 datasets
 import glob; M["nCells"] = str(len([f for f in glob.glob(f"{ROOT}/*/*.json") if not f.split("/")[1].startswith("_")]))  # stored result cells (one json each)
 # ---------- Port check (E2): shipped weights, confusion counts ----------
@@ -181,6 +193,10 @@ with open(f"{OUT}/tab_gain.tex", "w") as f:
             f.write(f"{nm} & {cell(d0)} & {cell(d0 + '_eq')} & {cell(oh) if oh else '--'} & {cell(oh + '_eq') if oh else '--'} & {cell(f'{fam}_tuned')} & {cell(f'{fam}_tuned_eq')} \\\\\n")
         else: f.write(f"{nm} & -- & -- & -- & -- & {cell(f'{fam}_tuned')} & {cell(f'{fam}_tuned_eq')} \\\\\n")
     f.write("\\bottomrule\n\\end{tabular}\n")
+
+gdef = lambda m: (F(m + "_eq") - F(m)).mean(); GO = list(gains.values()) + [gdef(m) for m in ("rf_theirs", "mlp_onehot_theirs", "svm_onehot_theirs")]; M["gainOtherMin"], M["gainOtherMax"] = sgn(min(GO)), sgn(max(GO))  # the 7 gains that are not the default MLP's and SVM's: tuned RF, GB, MLP, SVM, default RF, one-hot default MLP and SVM
+assert len(GO) == 7 and min(gdef("mlp_raw_theirs"), gdef("svm_theirs")) > max(GO), f'the default MLP and SVM must gain most from the indicators: {gdef("mlp_raw_theirs"):.4f} {gdef("svm_theirs"):.4f} against the largest of the other seven {max(GO):.4f}'
+print("gain from the indicators, the seven other than default MLP and SVM (min, max):", M["gainOtherMin"], M["gainOtherMax"], "| default MLP, SVM:", M["gainDefMlp"], M["gainDefSvm"])
 
 # ---------- Figure 1: dot chart of the ladder (pgfplots; colours from a validated categorical palette, marker shapes for grey-scale print) ----------
 FIG = {"svm_theirs": "SVM (default)", "mlp_raw_theirs": "MLP (default)", "rf_theirs": "RF (default)", "rf_tuned": "RF (tuned)", "svm_tuned": "SVM (tuned)", "gb_tuned": "GB (tuned)", "mlp_tuned": "MLP (tuned)",
@@ -276,11 +292,13 @@ with open(f"{OUT}/tab_exposed.tex", "w") as f:
     for d in EX: i = DS.index(d); df = ex0(d) - pub("dlbac_r")[i]; f.write(f"{short(d)} & {pub('dlbac_r')[i]:.3f} & {FS('resnet', 0)[i]:.4f} & {ex0(d):.4f} & {bd(sgn(df), abs(df) > .01)} \\\\\n")  # bold: more than \margin (0.01) from the published value
     f.write("\\bottomrule\n\\end{tabular}\n")
 print("all metadata exposed minus published (seed 0; 28k: o1):", {short(d): round(float(ex0(d) - pub("dlbac_r")[DS.index(d)]), 4) for d in EX}, "| 28k, three seeds:", M["expTwentyEight"], "published", M["pubTwentyEight"], "released columns", M["relTwentyEight"])
-for fam, k, oh in (("Mlp", "mlp", "mlp_onehot_theirs"), ("Svm", "svm", "svm_onehot_theirs")):  # share of the published ResNet's lead over the published MLP / SVM that one-hot input alone removes, over the 8 datasets and without 28k
-    for tag, ix in (("", list(range(8))), ("X", [i for i in range(8) if i != X28])): M[f"gapClosed{fam}Pub{tag}"] = f"{100 * (1 - (pub('dlbac_r')[ix].mean() - F(oh)[ix].mean()) / (pub('dlbac_r')[ix].mean() - pub(k)[ix].mean())):.0f}"
-print("one-hot input closes this percent of the published gap (8 datasets, without 28k): MLP", M["gapClosedMlpPub"], M["gapClosedMlpPubX"], "SVM", M["gapClosedSvmPub"], M["gapClosedSvmPubX"])
-lin, res0, hed0 = (np.array([RO["o3"][(d, 0)]["resnet_linhead"]["f1"] for d in DS]), FS("resnet", 0), FS("resnet_head", 0)); vmac("LinVsResnet", lin, res0); vmac("HeadVsLin", hed0, lin)  # the linear control of the hidden layer, seed 0 only
-print("linear two-layer head minus authors' head:", M["vLinVsResnet"], "won", M["vwLinVsResnet"], "/8 p", M["vpLinVsResnet"], "| hidden layer minus linear head:", M["vHeadVsLin"], "won", M["vwHeadVsLin"], "/8 p", M["vpHeadVsLin"], "| hidden layer minus tuned RF, MLP, GB, SVM:", [M["vHeadVs" + x + "Tuned"] for x in ("Rf", "Mlp", "Gb", "Svm")])
+for fam, d0, oh in (("Mlp", "mlp_raw_theirs", "mlp_onehot_theirs"), ("Svm", "svm_theirs", "svm_onehot_theirs")):  # share of the published ResNet's lead over OUR default MLP / SVM (integer codes) that one-hot input alone removes, over the 8 datasets and without 28k
+    for tag, ix in (("", list(range(8))), ("X", [i for i in range(8) if i != X28])): M[f"gapClosed{fam}Pub{tag}"] = f"{100 * (1 - (pub('dlbac_r')[ix].mean() - F(oh)[ix].mean()) / (pub('dlbac_r')[ix].mean() - F(d0)[ix].mean())):.0f}"
+M["shareOneHotPubMlp"] = f"{100 * (F('mlp_onehot_theirs') - F('mlp_raw_theirs')).mean() / (pub('dlbac_r') - pub('mlp')).mean():.0f}"  # percent of the PUBLISHED ResNet-to-MLP gap that the one-hot input accounts for (our default MLP is already above the published one)
+print("one-hot input accounts for this percent of the published ResNet-to-MLP gap:", M["shareOneHotPubMlp"])
+print("one-hot input closes this percent of the published ResNet's lead over our default model (8 datasets, without 28k): MLP", M["gapClosedMlpPub"], M["gapClosedMlpPubX"], "SVM", M["gapClosedSvmPub"], M["gapClosedSvmPubX"])
+lin, res0, hed0 = (np.array([RO["o3"][(d, 0)]["resnet_linhead"]["f1"] for d in DS]), FS("resnet", 0), FS("resnet_head", 0)); vmac("LinVsResnet", lin, res0); vmac("HeadVsLin", hed0, lin); vmac("HeadVsResnetSeed", hed0, res0)  # the linear control of the hidden layer, seed 0 only
+print("linear two-layer head minus authors' head:", M["vLinVsResnet"], "won", M["vwLinVsResnet"], "/8 p", M["vpLinVsResnet"], "| hidden layer minus linear head:", M["vHeadVsLin"], "won", M["vwHeadVsLin"], "/8 p", M["vpHeadVsLin"], "| hidden layer minus authors' head, seed 0:", M["vHeadVsResnetSeed"], "won", M["vwHeadVsResnetSeed"], "/8 p", M["vpHeadVsResnetSeed"], "| hidden layer minus tuned RF, MLP, GB, SVM:", [M["vHeadVs" + x + "Tuned"] for x in ("Rf", "Mlp", "Gb", "Svm")])
 # false grants at 95% / 99% of the correct grants: the cache of scripts/false_grants.py (needs the stored arrays; make report does not)
 FGP = f"{OUT}/false_grants.csv"; os.path.exists(FGP) or sys.exit(f"{FGP} is missing: regenerate it with scripts/false_grants.py (needs the stored .npz arrays, GitHub release stored-arrays-v1; set DLBAC_STORED to their folder)")
 FG = {r["model"]: r for r in csv.DictReader(open(FGP))}; FGR = [("resnet", "ResNet (authors')", 0), ("gb_tuned", "GB (tuned)", 1), ("mlp_tuned", "MLP (tuned)", 1), ("resnet_head", "ResNet + hidden layer", 0), ("rf_tuned_eq", "RF (tuned) + indicators", 1), ("mlp_tuned_eq", "MLP (tuned) + indicators", 1), ("gb_tuned_eq", "GB (tuned) + indicators", 1)]  # last field: 1 = classical model (bold when below the ResNet)
@@ -291,6 +309,26 @@ with open(f"{OUT}/tab_false_grants.tex", "w") as f:
     f.write("\\bottomrule\n\\end{tabular}\n")
 M["fgResnetPct"] = f"{100 * fpr('resnet'):.1f}"; M["fgGbEqPct"] = f"{100 * fpr('gb_tuned_eq'):.1f}"; M["fgGbEqChange"] = f"{100 * (1 - fpr('gb_tuned_eq') / fpr('resnet')):.0f}"; M["fgGbEqLower"] = FG["gb_tuned_eq"]["lower95"]; M["fgResnetNinePct"] = f"{100 * fpr('resnet', 'fpr99'):.1f}"; M["fgGbEqNinePct"] = f"{100 * fpr('gb_tuned_eq', 'fpr99'):.1f}"
 print("false grants at 95% of the correct grants (resnet, gb_tuned_eq):", M["fgResnetPct"], M["fgGbEqPct"], "% (", M["fgGbEqChange"], "% fewer, lower on", M["fgGbEqLower"], "of 8 ); at 99%:", M["fgResnetNinePct"], M["fgGbEqNinePct"], "%")
+
+# ---------- Experiment G (results/p1; docs/plan_followups.md): the default RF, SVM and MLP given ALL metadata. Read on its own: its model names are those of e1 ----------
+RG = A.read(ROOT, "p1"); assert sorted(RG) == sorted((d, s_) for d in EX for s_ in range(5)), "results/p1 must hold exactly the 30 cells (six datasets, seeds 0-4)"
+GM = (("Rf", "rf_theirs", "rf"), ("Svm", "svm_theirs", "svm"), ("Mlp", "mlp_raw_theirs", "mlp")); ie = [DS.index(d) for d in EX]; j28 = EX.index(DS[X28])  # macro suffix, model, key of the published value
+rel = {x: F(m)[ie] for x, m, _ in GM}; alm = {x: np.array([np.mean([RG[(d, s_)][m]["f1"] for s_ in range(5)]) for d in EX]) for x, m, _ in GM}; gp = {x: alm[x] - rel[x] for x in rel}  # released columns (e1), all metadata (p1), gain; per dataset, means over the five seeds
+with open(f"{OUT}/tab_exposed_base.tex", "w") as f:
+    f.write("\\begin{tabular}{lrrrrrr}\n\\toprule\n & \\multicolumn{2}{c}{RF} & \\multicolumn{2}{c}{SVM} & \\multicolumn{2}{c}{MLP} \\\\\nDataset & released & all & released & all & released & all \\\\\n\\midrule\n")
+    for j, d in enumerate(EX): f.write(f"{short(d)} & " + " & ".join(f"{rel[x][j]:.4f} & {bd(f4(alm[x][j]), gp[x][j] >= .005)}" for x, *_ in GM) + " \\\\\n")  # bold: a gain of 0.005 or more (rule G1)
+    f.write("\\bottomrule\n\\end{tabular}\n")
+for x, m, k in GM:
+    gap = pub("dlbac_r")[X28] - pub(k)[X28]; M["gxMin" + x], M["gxMax" + x], M[f"gx{x}TwentyEight"] = sgn(gp[x].min()), sgn(gp[x].max()), sgn(gp[x][j28])
+    M[f"gxPubGap{x}TwentyEight"] = sgn(gap); M["gxShare" + x] = f"{100 * gp[x][j28] / gap:.0f}"  # the 28k gain as a percentage of the published ResNet's lead over that baseline
+M["gxGOneN"] = str(sum(int((v >= .005).sum()) for v in gp.values())); M["gxCells"] = str(sum(v.size for v in gp.values()))
+dev = {x: np.abs(rel[x] - pub(k)[ie]).max() for x, _, k in GM}; M["gxRelRfMax"], M["gxRelSvmMax"] = f4(dev["Rf"]), f4(dev["Svm"])  # our released-column default model against the published value
+M["gxAllRfVsPubTwentyEight"] = sgn(alm["Rf"][j28] - pub("rf")[X28]); M["gxAllSvmVsPubMin"] = sgn((alm["Svm"] - pub("svm")[ie]).min())
+assert gp["Rf"][j28] >= .02, f"rule G2: the RF gain on 28k must be at least 0.02 (the paper then reports it): {gp['Rf'][j28]:+.4f}"
+assert dev["Rf"] < .005 and dev["Svm"] < .005, f"the released-column default RF and SVM must be within 0.005 of the published values on all six: RF {dev['Rf']:.4f}, SVM {dev['Svm']:.4f}"
+assert alm["Rf"][j28] - pub("rf")[X28] >= .02, f"all-metadata RF must be at least 0.02 above the published RF on 28k: {alm['Rf'][j28] - pub('rf')[X28]:+.4f}"
+assert (alm["Svm"] - pub("svm")[ie]).min() >= .02, f"all-metadata SVM must be at least 0.02 above the published SVM on all six: {alm['Svm'] - pub('svm')[ie]}"
+print("experiment G, gain from all metadata (19k 21k 20k 22k 28k 32k):", {x: [round(float(v), 4) for v in gp[x]] for x in gp}, "| 28k share of the published gap (%):", {x: M["gxShare" + x] for x in gp}, "| cells with gain >= 0.005:", M["gxGOneN"], "of", M["gxCells"])
 
 # worded claims in paper/main.tex ("more than nine tenths", "under one point", "no setting reproduces")
 assert min(GC["mlp"], GC["svm"]) > 90, "gapClosed: one-hot input alone must close more than 90 percent of the ResNet's lead over the default MLP and SVM"
@@ -312,13 +350,38 @@ lead = {x: xs[x].mean() for x in ("Mlp", "Gb", "Svm")}; assert min(lead, key=lea
 assert abs(float(M["pubSvmMean"]) - F("svm_theirs").mean()) <= .001, "the SVM model on integer codes must reproduce the published SVM mean (within 0.001)"
 for a_, b_ in (("resnet", "rf_theirs_eq"), ("resnet_tuned", "mlp_tuned_eq"), ("resnet_head", "rf_tuned_eq"), ("resnet_head", "mlp_tuned_eq")): assert tost(F(a_), F(b_)) < .05, f"equivalence test (margin 0.01) must pass for {a_} against {b_}: p {tost(F(a_), F(b_)):.3f}"
 for a_, b_ in (("resnet", "mlp_onehot_theirs_eq"), ("resnet_tuned", "rf_tuned_eq")): assert tost(F(a_), F(b_)) >= .05, f"equivalence test (margin 0.01) must not pass for {a_} against {b_}: p {tost(F(a_), F(b_)):.3f}"
+for a_, b_, eq_ in (("resnet", "mlp_tuned", 1), ("resnet", "gb_tuned", 0), ("resnet", "svm_tuned", 0), ("resnet_head", "gb_tuned_eq", 1), ("resnet_head", "svm_tuned_eq", 1)): assert (tost(F(a_), F(b_)) < .05) == bool(eq_), f"equivalence test (margin 0.01) must {'pass' if eq_ else 'not pass'} for {a_} against {b_}: p {tost(F(a_), F(b_)):.3f}"
+for b_ in ("mlp_tuned", "gb_tuned", "svm_tuned"): assert stats.ttest_rel(F("resnet"), F(b_)).pvalue >= .05, f"the authors' ResNet must not differ significantly from {b_}: p {stats.ttest_rel(F('resnet'), F(b_)).pvalue:.3f}"
+assert M["dGbTuned"][0] == "+" and M["dSvmTuned"][0] == "+", f"the authors' ResNet must lead the tuned GB and SVM (no indicators): {M['dGbTuned']} {M['dSvmTuned']}"
+for b_ in ("rf_tuned_eq", "mlp_tuned_eq", "gb_tuned_eq"): assert stats.ttest_rel(F("resnet_head"), F(b_)).pvalue >= .05, f"the hidden-layer ResNet must not differ significantly from {b_}: p {stats.ttest_rel(F('resnet_head'), F(b_)).pvalue:.3f}"
+tv = stats.ttest_rel(F("resnet_head"), F("svm_tuned_eq")); assert tv.pvalue < .05 and (F("resnet_head") - F("svm_tuned_eq")).mean() < 0, f"the tuned SVM with indicators must be significantly ahead of the hidden-layer ResNet: p {tv.pvalue:.4f}, difference {(F('resnet_head') - F('svm_tuned_eq')).mean():+.4f}"
+print("worded-claim tests (TOST p / paired t p):", {f"{a_} vs {b_}": (round(float(tost(F(a_), F(b_))), 4), round(float(stats.ttest_rel(F(a_), F(b_)).pvalue), 4)) for a_, b_ in (("resnet", "mlp_tuned"), ("resnet", "gb_tuned"), ("resnet", "svm_tuned"), ("resnet_head", "rf_tuned_eq"), ("resnet_head", "mlp_tuned_eq"), ("resnet_head", "gb_tuned_eq"), ("resnet_head", "svm_tuned_eq"))})
 assert sum(tost(CF("resnet_head", s_), CF("svm_tuned_eq", s_)) < .05 for s_ in A.COLD) == 2, "hidden-layer ResNet against tuned SVM with indicators: the equivalence test must pass on exactly two of the three cold sets"
 assert all(stats.ttest_rel(F("resnet"), F(m_)).pvalue >= .05 for m_ in ("rf_theirs_eq", "mlp_onehot_theirs_eq")), "the authors' ResNet must not differ significantly from the default RF with indicators and the one-hot default MLP with indicators"
 assert all(stats.ttest_rel(CF("resnet", s_), CF(m_, s_)).pvalue >= .05 for s_ in A.COLD for m_ in ("gb_tuned", "mlp_tuned")) and all((CF("resnet", s_) - CF("gb_tuned", s_)).mean() > 0 for s_ in A.COLD), "cold sets: the ResNet must be ahead of the tuned GB on all three, and not significantly different from the tuned GB and MLP"
 assert M["fgGbEqLower"] == "8", "tuned GB with indicators must grant fewer wrong requests than the authors' ResNet on all 8 datasets"
+# the abstract's claim: the tuned ResNet against the tuned models without indicators
+for a_, b_, eq_ in (("resnet_tuned", "mlp_tuned", 1), ("resnet_tuned", "gb_tuned", 0), ("resnet_tuned", "svm_tuned", 0)): assert (tost(F(a_), F(b_)) < .05) == bool(eq_), f"equivalence test (margin 0.01) must {'pass' if eq_ else 'not pass'} for {a_} against {b_}: p {tost(F(a_), F(b_)):.3f}"
+for b_, sig_ in (("svm_tuned", 1), ("rf_tuned", 1), ("mlp_tuned", 0), ("gb_tuned", 0)): assert (stats.ttest_rel(F("resnet_tuned"), F(b_)).pvalue < .05) == bool(sig_), f"the tuned ResNet {'must' if sig_ else 'must not'} differ significantly from {b_}: p {stats.ttest_rel(F('resnet_tuned'), F(b_)).pvalue:.4f}"
+print("tuned ResNet against tuned models (TOST p / paired t p):", {b_: (round(float(tost(F("resnet_tuned"), F(b_))), 4), round(float(stats.ttest_rel(F("resnet_tuned"), F(b_)).pvalue), 4)) for b_ in ("mlp_tuned", "gb_tuned", "svm_tuned", "rf_tuned")})
+# margin sensitivity: every "within one point" claim on the authors' split, at half and at twice the margin (the plan's two sensitivity margins)
+PAIRS = (("resnet", "rf_theirs_eq"), ("resnet_tuned", "mlp_tuned_eq"), ("resnet_head", "rf_tuned_eq"), ("resnet_head", "mlp_tuned_eq"), ("resnet_head", "gb_tuned_eq"), ("resnet_head", "svm_tuned_eq"), ("resnet", "mlp_tuned"), ("resnet_tuned", "mlp_tuned"))
+NP = {m_: int(sum(tost(F(a_), F(b_), m_) < .05 for a_, b_ in PAIRS)) for m_ in (.005, .01, .02)};M["tostN"], M["tostPassHalf"], M["tostPassTwo"] = str(len(PAIRS)), str(NP[.005]), str(NP[.02])
+assert (len(PAIRS), NP[.01], NP[.005], NP[.02]) == (8, 8, 0, 8), f"margin sensitivity: all 8 must pass at 0.01 and at 0.02 and none at 0.005: passes by margin {NP}"
+print("equivalence passes out of", M["tostN"], "by margin:", NP, "| largest TOST p at 0.01 and 0.02, smallest at 0.005:", [round(float(f(tost(F(a_), F(b_), m_) for a_, b_ in PAIRS)), 4) for f, m_ in ((max, .01), (max, .02), (min, .005))])
+# the claims of 12 Dec 2026 (abstract, Table 1, Section 4 conclusion, the hidden-layer model on the cold sets)
+hl = {x: v.mean() for x, v in xs.items()}; assert min(hl, key=hl.get) == "Mlp" and max(hl, key=hl.get) == "Rf", f'abstract "A to B points": of the hidden-layer ResNet leads over the four tuned models without indicators, the MLP lead must be the smallest and the RF lead the largest: {hl}'
+tl = {x: (F("resnet_tuned") - F(f"{x}_tuned")).mean() for x in ("mlp", "gb", "svm")}; assert min(tl, key=tl.get) == "mlp" and max(tl, key=tl.get) == "svm", f'Table 1 "A lead of A to B points": of the tuned ResNet leads over the tuned MLP, GB and SVM, the MLP lead must be the smallest and the SVM lead the largest: {tl}'
+eqR = {x: ((F(f"{x}_tuned_eq") - F("resnet")).mean(), stats.ttest_rel(F(f"{x}_tuned_eq"), F("resnet")).pvalue) for x in ("rf", "gb", "mlp", "svm")}; assert all(d_ > 0 and p_ < .05 for d_, p_ in eqR.values()), f"every tuned model with indicators must be ahead of the authors' ResNet, significantly: {eqR}"
+assert all((F(f"{x}_tuned_eq") > F("resnet")).all() for x in ("gb", "svm")), f"tuned GB and SVM with indicators must win on all eight datasets against the authors' ResNet: {[int((F(x + '_tuned_eq') > F('resnet')).sum()) for x in ('gb', 'svm')]}"
+no28 = [i for i in range(len(DS)) if i != X28]; pNo28 = stats.ttest_rel(F("mlp_tuned_eq")[no28], F("resnet")[no28]).pvalue; assert pNo28 >= .05, f"without 28k the tuned MLP with indicators must not differ significantly from the authors' ResNet: p {pNo28:.4f}"
+chEq = {(x, s_): ((CF(f"{x}_tuned_eq", s_) - CF("resnet_head", s_)).mean(), stats.ttest_rel(CF(f"{x}_tuned_eq", s_), CF("resnet_head", s_)).pvalue) for x in ("rf", "gb", "mlp", "svm") for s_ in A.COLD}
+assert len(chEq) == 12 and all(d_ > 0 for d_, _ in chEq.values()), f"cold sets: every tuned model with indicators must be ahead of the hidden-layer ResNet on all three: {chEq}"
+assert all((p_ < .05) == (x != "svm") for (x, _), (_, p_) in chEq.items()), f"cold sets: the leads of the tuned RF, GB and MLP with indicators over the hidden-layer ResNet must be significant on all three, the SVM lead on none: {chEq}"
+print("claims of 12 Dec | hidden-layer leads:", {k: round(float(v), 4) for k, v in hl.items()}, "| tuned ResNet leads:", {k: round(float(v), 4) for k, v in tl.items()}, "| indicators minus authors' ResNet (diff, p):", {k: (round(float(d_), 4), round(float(p_), 4)) for k, (d_, p_) in eqR.items()}, "| smallest per-dataset win of GB, SVM:", [round(float((F(x + "_tuned_eq") - F("resnet")).min()), 4) for x in ("gb", "svm")], "| MLP without 28k p:", round(float(pNo28), 4), "| cold, indicators minus hidden layer (diff, p):", {f"{x} {s_}": (round(float(d_), 4), round(float(p_), 4)) for (x, s_), (d_, p_) in chEq.items()})
 
 for k, v in list(M.items()):  # unsigned twin (suffix U) of every signed number, for sentences like "by X to Y"; twin Pt of every number 0.dddd: percentage points
-    if v[:1] in ("+", "-"): M[k + "U"] = v[1:]
+    if v[:1] in ("+", "-") or v == "0.0000": M[k + "U"] = v.lstrip("+-")  # "0.0000" (sgn of a value that rounds to zero) keeps its twin
     if re.fullmatch(r"[+-]?0\.\d{4}", v): M[k + "Pt"] = pt(v)
 for t in ("HeadVsRfEq", "HeadVsMlpEq", "HeadVsGbEq", "HeadVsSvmEq"): M["vb" + t] = bd(M["v" + t], M["v" + t][0] == "-")  # hidden-layer table: the printed difference, in bold when the classical model is ahead (negative); after the twin loop on purpose, so no U / Pt twin is made
 with open(f"{OUT}/numbers.tex", "w") as f:

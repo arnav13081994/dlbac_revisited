@@ -292,3 +292,7 @@ It shows how much the default baselines gain from the extra columns. It cannot s
 ### Cost
 
 Thirty CPU jobs, eight at a time. An estimate is about one hour; the stored cells of these baselines do not record timings.
+
+## Addition of 11 December 2026 (night). The false-grant table is post hoc
+
+The table of wrong grants at 95% and 99% of the correct grants (`scripts/false_grants.py`, paper Table 8) was added after the results of Experiments A to F were known. It was not part of the protocol. It uses only the stored score arrays. The two thresholds are cross-fitted: each is chosen on one half of the test set and applied to the other half. No rule decides its outcome, and the paper reports it as an observation. The SVM models are left out because their scores are hard labels.
