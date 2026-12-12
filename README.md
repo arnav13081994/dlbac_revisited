@@ -10,7 +10,7 @@ cd dlbac_revisited
 make setup          # Python 3.12 virtual environment with the pinned packages (.venv)
 ```
 
-The authors' repository (data, released code, shipped weights) comes in as the git submodule `external/DlbacAlpha`, pinned to the commit the results were produced with. None of its files are copied here. The copy we used carries no licence file, so nothing of theirs is redistributed; our own files are released under the MIT licence (`LICENSE`), which covers only them.
+The authors' repository (data, released code, shipped weights) comes in as the git submodule `external/DlbacAlpha`, pinned to the commit the results were produced with. None of its files are copied here, and the copy we used carries no licence file. One part of their data is redistributed outside git: the score arrays in the GitHub release `stored-arrays-v1` hold the labels from their datasets for the rows each run was tested on (`Y`), so that a metric can be recomputed from an array alone. Our own files are released under the MIT licence (`LICENSE`), which covers only them and not those labels.
 
 ## What you can reproduce
 
