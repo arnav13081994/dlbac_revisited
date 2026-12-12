@@ -24,6 +24,7 @@ smoke:  ## every model group (and the three edited-request groups) once on a tin
 	$(PY) src/dlbac_revisited/run_cell.py values --ds $(DS) --seed 0 --group tuned --h 2 --side both --tiny --out $(SMOKE)/values_tuned.json
 	$(PY) src/dlbac_revisited/run_cell.py main --ds $(DS) --seed 0 --group theirs_eq --tiny --out $(SMOKE)/theirs_eq.json
 	$(PY) src/dlbac_revisited/run_cell.py main --ds u4k-r6k-auth28k --seed 0 --group resnet --expose-all --tiny --out $(SMOKE)/expose_all_28k.json
+	$(PY) src/dlbac_revisited/run_cell.py main --ds u4k-r6k-auth28k --seed 0 --group theirs --expose-all --tiny --out $(SMOKE)/expose_all_28k_theirs.json
 	for g in resnet theirs tuned; do $(PY) src/dlbac_revisited/run_cell.py main --ds amazon1 --seed 0 --group $$g --tiny --out $(SMOKE)/amazon1_$$g.json || exit 1; done
 	for g in resnet resnet_head gb_tuned_eq; do $(PY) src/dlbac_revisited/edited.py --ds $(DS) --seed 0 --group $$g --tiny --out $(SMOKE)/edited_$$g.json || exit 1; done
 	for k in 0 1; do $(PY) src/dlbac_revisited/run_cell.py search --ds $(DS) --cfg $$k --tiny --out $(SMOKE)/$(DS)_cfg$$k.json || exit 1; done
