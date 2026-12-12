@@ -296,3 +296,34 @@ Thirty CPU jobs, eight at a time. An estimate is about one hour; the stored cell
 ## Addition of 11 December 2026 (night). The false-grant table is post hoc
 
 The table of wrong grants at 95% and 99% of the correct grants (`scripts/false_grants.py`, paper Table 8) was added after the results of Experiments A to F were known. It was not part of the protocol. It uses only the stored score arrays. The two thresholds are cross-fitted: each is chosen on one half of the test set and applied to the other half. No rule decides its outcome, and the paper reports it as an observation. The SVM models are left out because their scores are hard labels.
+
+## Addition of 12 December 2026. Which equality indicators carry the gain
+
+This note was written before any code or run of the experiment below. It is post hoc. A reviewer had already run the default random forest with only some of the 64 indicators and reported the result. The author then repeated that check in memory, on 3 seeds, before writing this note. No file from either check is stored or cited. So nothing here is a prediction for the default random forest.
+
+### Why
+
+The 64 indicators compare every visible user field with every visible resource field. The released code shows both sides of only some attributes: all 8 on 11k and 12k, and 3 to 6 on the other six datasets. The rule in the authors' example compares the same attribute on both sides (department = department). The paper says that classical models with the indicators draw level with the ResNet or pass it. A reader needs to know whether this rests on the same-attribute pairs.
+
+### The runs
+
+**H, two subsets of the 64 indicators**, on all eight datasets, seeds 0 to 4, on the released columns, on the CPU.
+
+- **same:** the pairs that compare one attribute on both sides (the user field of attribute a with the resource field of attribute a, for every attribute a that is visible on both sides).
+- **other:** all the remaining pairs.
+
+Models, each with the configuration or the search of the stored runs:
+
+- default RF, SVM and MLP (group `theirs`), subsets same and other;
+- tuned RF, gradient boosting and MLP (group `tuned`: the same grids and the same 20% validation split), subsets same and other;
+- tuned SVM (group `svm`: the same grid), subset same only.
+
+Results in `results/q1`.
+
+### How the results are read
+
+For each model, the gain of a subset is the mean F1 over the eight datasets with that subset, minus the mean without indicators. It is set against the gain from all 64. Each model with the subset same is compared with the authors' ResNet by the paper's tests (paired t-test over the eight dataset means, and the equivalence test with a margin of 0.01). There is no decision rule: the paper reports the numbers whatever they show. If a tuned model with only the same-attribute pairs does not stand to the ResNet as the paper says it does with all 64, the paper says so.
+
+### Cost
+
+By the stored run times, about 13 hours with eight jobs at a time, most of it in the tuned SVM.
