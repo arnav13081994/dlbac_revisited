@@ -330,6 +330,27 @@ assert alm["Rf"][j28] - pub("rf")[X28] >= .02, f"all-metadata RF must be at leas
 assert (alm["Svm"] - pub("svm")[ie]).min() >= .02, f"all-metadata SVM must be at least 0.02 above the published SVM on all six: {alm['Svm'] - pub('svm')[ie]}"
 print("experiment G, gain from all metadata (19k 21k 20k 22k 28k 32k):", {x: [round(float(v), 4) for v in gp[x]] for x in gp}, "| 28k share of the published gap (%):", {x: M["gxShare" + x] for x in gp}, "| cells with gain >= 0.005:", M["gxGOneN"], "of", M["gxCells"])
 
+# ---------- Experiment H (results/q1; docs/plan_followups.md, post hoc): which equality indicators carry the gain. Read on its own, like experiment G ----------
+import run_cell as RN  # eq_cols: the columns of the 64 indicators that compare one attribute on both sides
+HK = (("DefRf", "rf_theirs", "RF (default)"), ("DefSvm", "svm_theirs", "SVM (default)"), ("DefMlp", "mlp_raw_theirs", "MLP (default)"), ("TunRf", "rf_tuned", "RF (tuned)"), ("TunGb", "gb_tuned", "GB (tuned)"), ("TunMlp", "mlp_tuned", "MLP (tuned)"), ("TunSvm", "svm_tuned", "SVM (tuned)"))  # macro suffix, model, row label
+RQ = A.read(ROOT, "q1"); QM = [m + "_eq" + x for _, m, _ in HK for x in ("same", "other") if (m, x) != ("svm_tuned", "other")]  # the tuned SVM was run with the same-attribute pairs only
+assert sorted(RQ) == sorted((d, s_) for d in DS for s_ in range(5)) and len(QM) == 13 and all(set(v) == set(QM) for v in RQ.values()), "results/q1 must hold all 40 (dataset, seed) keys with all 13 models"
+FQ = {m: A.ds_mean(RQ, m, lambda r: r["f1"]) for m in QM}; es = {}  # es: suffix -> (gain from all 64, from same, from other or None, same minus ResNet, its paired t p)
+with open(f"{OUT}/tab_eq_split.tex", "w") as f:
+    f.write("\\begin{tabular}{lrrrr}\n\\toprule\n & \\multicolumn{3}{c}{Gain in F1 from} & \\\\\n\\cmidrule(lr){2-4}\nModel & All 64 pairs & Same attribute & Other pairs & \\shortstack{Same attribute,\\\\minus ResNet} \\\\\n\\midrule\n")
+    for k, m, lab in HK:
+        if k == "TunRf": f.write("\\midrule\n")
+        ga, gs = (F(m + "_eq") - F(m)).mean(), (FQ[m + "_eqsame"] - F(m)).mean(); go = (FQ[m + "_eqother"] - F(m)).mean() if m + "_eqother" in FQ else None
+        d = FQ[m + "_eqsame"] - F("resnet"); p = stats.ttest_rel(FQ[m + "_eqsame"], F("resnet")).pvalue; es[k] = (ga, gs, go, d.mean(), p)
+        M["esGainAll" + k], M["esGainSame" + k], M["esShare" + k], M["esVsRn" + k], M["esVsRnP" + k] = sgn(ga), sgn(gs), f"{100 * gs / ga:.0f}", sgn(d.mean()), pf(p)
+        if go is not None: M["esGainOther" + k] = sgn(go)
+        f.write(f"{lab} & {sgn(ga)} & {sgn(gs)} & {'--' if go is None else sgn(go)} & {bd(sgn(d.mean()), d.mean() > 0)}{star(p)} \\\\\n")  # bold: the classical model is ahead of the authors' ResNet
+    f.write("\\bottomrule\n\\end{tabular}\n")
+shares = [int(M["esShare" + k]) for k in es]; M["esShareMin"], M["esShareMax"] = str(min(shares)), str(max(shares))
+rest = {k: v[2] for k, v in es.items() if k != "DefMlp" and v[2] is not None}; M["esOtherRestMax"] = sgn(max(rest.values()))  # the other-pairs gains besides the default MLP's
+nSame = [len(RN.eq_cols(d, "same")) for d in DS]; M["esNSameMin"], M["esNSameMax"] = str(min(nSame)), str(max(nSame))
+print("experiment H, gain from all 64 / same / other, same minus ResNet (p):", {k: (round(float(a), 4), round(float(s), 4), None if o is None else round(float(o), 4), round(float(d), 4), round(float(p), 4)) for k, (a, s, o, d, p) in es.items()}, "| share of the gain from same (%):", {k: round(float(100 * v[1] / v[0]), 2) for k, v in es.items()}, "| same-attribute pairs per dataset:", nSame)
+
 # worded claims in paper/main.tex ("more than nine tenths", "under one point", "no setting reproduces")
 assert min(GC["mlp"], GC["svm"]) > 90, "gapClosed: one-hot input alone must close more than 90 percent of the ResNet's lead over the default MLP and SVM"
 assert all(0 < F("resnet_tuned").mean() - F(m).mean() < .01 for m in ("mlp_tuned", "gb_tuned", "svm_tuned")), "tuned ResNet must lead the tuned MLP, GB and SVM (no indicators) by under 0.01"
@@ -379,6 +400,13 @@ chEq = {(x, s_): ((CF(f"{x}_tuned_eq", s_) - CF("resnet_head", s_)).mean(), stat
 assert len(chEq) == 12 and all(d_ > 0 for d_, _ in chEq.values()), f"cold sets: every tuned model with indicators must be ahead of the hidden-layer ResNet on all three: {chEq}"
 assert all((p_ < .05) == (x != "svm") for (x, _), (_, p_) in chEq.items()), f"cold sets: the leads of the tuned RF, GB and MLP with indicators over the hidden-layer ResNet must be significant on all three, the SVM lead on none: {chEq}"
 print("claims of 12 Dec | hidden-layer leads:", {k: round(float(v), 4) for k, v in hl.items()}, "| tuned ResNet leads:", {k: round(float(v), 4) for k, v in tl.items()}, "| indicators minus authors' ResNet (diff, p):", {k: (round(float(d_), 4), round(float(p_), 4)) for k, (d_, p_) in eqR.items()}, "| smallest per-dataset win of GB, SVM:", [round(float((F(x + "_tuned_eq") - F("resnet")).min()), 4) for x in ("gb", "svm")], "| MLP without 28k p:", round(float(pNo28), 4), "| cold, indicators minus hidden layer (diff, p):", {f"{x} {s_}": (round(float(d_), 4), round(float(p_), 4)) for (x, s_), (d_, p_) in chEq.items()})
+# experiment H: what the text states about the same-attribute pairs, and the tuned ResNet's lead over the tuned SVM
+assert all(int(M["esShare" + k]) >= 80 for k in es), f"the same-attribute pairs must give at least 80 percent of the gain from all 64, for all seven models: {[M['esShare' + k] for k in es]}"
+assert len(rest) == 5 and all(v < .01 and es["DefMlp"][2] > v for v in rest.values()), f"other pairs: the default MLP must gain more than each of the other five, and each of those under 0.01: MLP {es['DefMlp'][2]:+.4f}, others { {k: round(float(v), 4) for k, v in rest.items()} }"
+assert tost(FQ["rf_theirs_eqsame"], F("resnet")) < .05, f"equivalence test (margin 0.01) must pass for the default RF with the same-attribute pairs against the ResNet: p {tost(FQ['rf_theirs_eqsame'], F('resnet')):.4f}"
+for k, sig_ in (("TunGb", 1), ("TunSvm", 1), ("TunRf", 0), ("TunMlp", 0)): assert es[k][3] > 0 and (es[k][4] < .05) == bool(sig_), f"same-attribute pairs: {k} must be ahead of the authors' ResNet, {'significantly' if sig_ else 'not significantly'}: difference {es[k][3]:+.4f} p {es[k][4]:.4f}"
+pSvm = stats.ttest_rel(F("resnet_tuned"), F("svm_tuned")).pvalue; assert .04 < pSvm < .05, f'"significant only just": the paired t p of the tuned ResNet against the tuned SVM must be between 0.04 and 0.05: {pSvm:.4f}'
+for b_ in ("gb_tuned", "svm_tuned"): d_ = FQ[b_ + "_eqsame"] - F("resnet_tuned"); p_ = stats.ttest_rel(FQ[b_ + "_eqsame"], F("resnet_tuned")).pvalue; assert d_.mean() > 0 and p_ < .05, f"same-attribute pairs: {b_} must be significantly ahead of the tuned ResNet: difference {d_.mean():+.4f} p {p_:.4f}"
 
 for k, v in list(M.items()):  # unsigned twin (suffix U) of every signed number, for sentences like "by X to Y"; twin Pt of every number 0.dddd: percentage points
     if v[:1] in ("+", "-") or v == "0.0000": M[k + "U"] = v.lstrip("+-")  # "0.0000" (sgn of a value that rounds to zero) keeps its twin
