@@ -23,6 +23,7 @@ smoke:  ## every model group (and the three edited-request groups) once on a tin
 	$(PY) src/dlbac_revisited/run_cell.py cold --ds $(DS) --seed 0 --group tuned --tiny --out $(SMOKE)/cold_tuned.json
 	$(PY) src/dlbac_revisited/run_cell.py values --ds $(DS) --seed 0 --group tuned --h 2 --side both --tiny --out $(SMOKE)/values_tuned.json
 	$(PY) src/dlbac_revisited/run_cell.py main --ds $(DS) --seed 0 --group theirs_eq --tiny --out $(SMOKE)/theirs_eq.json
+	for g in theirs_eq tuned svm; do for s in same other; do $(PY) src/dlbac_revisited/run_cell.py main --ds $(DS) --seed 0 --group $$g --eq-subset $$s --tiny --out $(SMOKE)/$${g}_$$s.json || exit 1; done; done
 	$(PY) src/dlbac_revisited/run_cell.py main --ds u4k-r6k-auth28k --seed 0 --group resnet --expose-all --tiny --out $(SMOKE)/expose_all_28k.json
 	$(PY) src/dlbac_revisited/run_cell.py main --ds u4k-r6k-auth28k --seed 0 --group theirs --expose-all --tiny --out $(SMOKE)/expose_all_28k_theirs.json
 	for g in resnet theirs tuned; do $(PY) src/dlbac_revisited/run_cell.py main --ds amazon1 --seed 0 --group $$g --tiny --out $(SMOKE)/amazon1_$$g.json || exit 1; done
@@ -30,7 +31,7 @@ smoke:  ## every model group (and the three edited-request groups) once on a tin
 	for k in 0 1; do $(PY) src/dlbac_revisited/run_cell.py search --ds $(DS) --cfg $$k --tiny --out $(SMOKE)/$(DS)_cfg$$k.json || exit 1; done
 	$(PY) src/dlbac_revisited/run_cell.py main --ds $(DS) --seed 0 --group resnet_tuned --tiny --search $(SMOKE) --out $(SMOKE)/resnet_tuned.json
 
-test:  ## self-checks of the analysis, of the edited-request tests, of the value hold-out, of the linear head and --expose-all (the column check needs DLBAC_DATA), of the false-grant threshold and of the job queue; the pre-fix queue must fail the last one
+test:  ## self-checks of the analysis, of the edited-request tests, of the value hold-out, of the linear head, --expose-all and --eq-subset (the column checks need DLBAC_DATA), of the false-grant threshold and of the job queue; the pre-fix queue must fail the last one
 	$(PY) tests/test_analyze.py
 	$(PY) tests/test_edited.py
 	$(PY) tests/test_values.py

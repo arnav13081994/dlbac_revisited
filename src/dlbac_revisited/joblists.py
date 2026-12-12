@@ -12,6 +12,7 @@
   jobs/mlp_probe_cpu.txt                            probe of the published MLP (docs/plan_followups.md, 9 Dec 2026, results/n1): Keras-default four-layer MLP, widths 16-128, scored after 10, 30 and 60 epochs; seed 0, 8 jobs
   jobs/exposure_gpu.txt                             follow-up of 11 Dec 2026 (docs/plan_followups.md): results/o1 = 28k with all metadata exposed (--expose-all, seeds 0-2), o2 = the other five hidden-metadata datasets exposed (seed 0), o3 = the linear-head control (group resnet_linhead, all eight datasets, seed 0); 16 jobs
   jobs/exposure_cpu.txt                             follow-up of 11 Dec 2026, evening (docs/plan_followups.md, results/p1): the paper's default baselines (group theirs: RF, SVM, MLP) with all metadata exposed (--expose-all) on the six hidden-metadata datasets, seeds 0-4; 30 jobs
+  jobs/eqsubset_cpu.txt                             experiment H (docs/plan_followups.md, 12 Dec 2026, results/q1): --eq-subset on all eight datasets, seeds 0-4: theirs_eq (same, other), then tuned (same, other), then svm (same); 200 jobs
 Seed-major within each phase, so partial results cover all 8 datasets early. The stored results in results/ came from exactly these lines.
 usage: python -I src/dlbac_revisited/joblists.py [--python ./.venv/bin/python] [--device mps] [--results results] [--jobs jobs]"""
 import argparse, os, re
@@ -31,6 +32,7 @@ f3 = lambda seeds, groups, gpu: [job("f3", d, s, g, ("cold", f"--group {g}"), gp
 g1 = lambda: [job("g1", d, s, "theirs_eq", ("main", "--group theirs_eq"), False) for s in range(5) for d in DS]
 j1 = lambda: [job("j1", d, s, "theirs_onehot", ("main", "--group theirs_onehot"), False) for s in range(5) for d in DS]
 n1 = lambda: [job("n1", d, 0, "mlp_probe", ("main", "--group mlp_probe"), False) for d in DS]
+q1 = lambda group, subsets: [job("q1", d, s, f"{group}_{x}", ("main", f"--group {group} --eq-subset {x}"), False) for s in range(5) for d in DS for x in subsets]
 h1 = lambda groups, gpu:[job("h1", "amazon1", s, g, ("main", f"--group {g}"), gpu) for s in range(5) for g in groups]
 k0 = lambda groups, gpu: [job("k0", d, s, f"{g}_h{h}_{side}", ("values", f"--group {g} --h {h} --side {side}"), gpu) for s in range(3) for d in DEPTH8 for h, side in ((1, "both"), (2, "both"), (3, "both"), (2, "user"), (2, "resource")) for g in groups]
 def i1(ds, seed, g, gpu):  # edited.py (not run_cell.py), same ending rule as job(); the two depth-8 datasets come first on the GPU list
@@ -52,8 +54,9 @@ lists = {
     "values_pilot_gpu": k0(["resnet", "resnet_head"], True), "values_pilot_cpu": k0(["tuned", "svm"], False),
     "resnet_search_gpu": [m0(d, k) for d in DS for k in range(12)], "resnet_tuned_gpu": [job("m1", d, s, "resnet_tuned", ("main", "--group resnet_tuned"), True) for s in range(5) for d in DS], "mlp_probe_cpu": n1(),
     "exposure_gpu": [job("o1", "u4k-r6k-auth28k", s, "resnet_all", ("main", "--group resnet --expose-all"), True) for s in range(3)] + [job("o2", d, 0, "resnet_all", ("main", "--group resnet --expose-all"), True) for d in ("u5k-r5k-auth19k", "u4k-r7k-auth20k", "u4k-r4k-auth21k", "u4k-r4k-auth22k", "u6k-r6k-auth32k")] + [job("o3", d, 0, "resnet_linhead", ("main", "--group resnet_linhead"), True) for d in DS],
-    "exposure_cpu": [job("p1", d, s, "theirs_all", ("main", "--group theirs --expose-all"), False) for s in range(5) for d in ("u5k-r5k-auth19k", "u4k-r7k-auth20k", "u4k-r4k-auth21k", "u4k-r4k-auth22k", "u4k-r6k-auth28k", "u6k-r6k-auth32k")]}
-expected = {"main_gpu": 168, "main_cpu": 144, "followup_gpu": 104, "followup_cpu": 64, "followup_gpu_cold_head": 24, "default_eq_cpu": 40, "amazon_gpu": 5, "amazon_cpu": 10, "edited_gpu": 80, "edited_cpu": 40, "default_onehot_cpu": 40, "values_pilot_gpu": 60, "values_pilot_cpu": 60, "resnet_search_gpu": 96, "resnet_tuned_gpu": 40, "mlp_probe_cpu": 8, "exposure_gpu": 16, "exposure_cpu": 30}
+    "exposure_cpu": [job("p1", d, s, "theirs_all", ("main", "--group theirs --expose-all"), False) for s in range(5) for d in ("u5k-r5k-auth19k", "u4k-r7k-auth20k", "u4k-r4k-auth21k", "u4k-r4k-auth22k", "u4k-r6k-auth28k", "u6k-r6k-auth32k")],
+    "eqsubset_cpu": q1("theirs_eq", ("same", "other")) + q1("tuned", ("same", "other")) + q1("svm", ("same",))}
+expected = {"main_gpu": 168, "main_cpu": 144, "followup_gpu": 104, "followup_cpu": 64, "followup_gpu_cold_head": 24, "default_eq_cpu": 40, "amazon_gpu": 5, "amazon_cpu": 10, "edited_gpu": 80, "edited_cpu": 40, "default_onehot_cpu": 40, "values_pilot_gpu": 60, "values_pilot_cpu": 60, "resnet_search_gpu": 96, "resnet_tuned_gpu": 40, "mlp_probe_cpu": 8, "exposure_gpu": 16, "exposure_cpu": 30, "eqsubset_cpu": 200}
 os.makedirs(a.jobs, exist_ok=True)
 for name, L in lists.items():
     assert all(re.search(r" --out \S+\.json > \S+\.log 2>&1$", c) for c in L), "--out must be the last python argument (jobqueue.py live() relies on it)"

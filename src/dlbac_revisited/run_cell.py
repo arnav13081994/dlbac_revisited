@@ -6,8 +6,8 @@
   search : experiment C (docs/plan_followups.md), one configuration of the ResNet search (--cfg 0-11 of GRIDS["resnet"]) trained on 80% of the TRAINING rows and scored on the other 20%; seed 0 only; the test file is not scored. group resnet_tuned (main) then refits the best of the 12 stored searches (--search DIR, default results/m0)
 "Their model" = the released recipe (depth 8 for the two datasets with 8+8 metadata, else 56; epochs, batch, schedule, L2 as in dlbac.recipe) in PyTorch with TensorFlow 'same' padding (validated by src/dlbac_revisited/port_check.py).
 resnet_eq = our addition: the 64 indicators 1[user field i == resource field j] are concatenated to the pooled 64-d vector before the output layer. tuned = RF / GB / one-hot MLP, each without and with the indicators, 12-config grid chosen on a 20% validation split of train.
-resnet_linhead = follow-up of 11 Dec 2026 (docs/plan_followups.md, results/o3): the output layer of resnet_head without its ReLU, Linear(64, 128) - Linear(128, n_out), the linear control for the hidden layer. --expose-all (main, groups resnet | resnet_head | resnet_linhead | theirs only; results/o1, o2; theirs: results/p1, the default RF / SVM / MLP read all the integer codes): ALL metadata fields of both sides are visible instead of the released code's 8 + 8, a diagnostic; the json protocol field says so; the depth rule is unchanged (it depends on the dataset only).
-usage: python -I src/dlbac_revisited/run_cell.py main --ds u4k-r4k-auth11k --seed 0 --group tuned --out results/e1/u4k-r4k-auth11k_s0_tuned.json [--threads 1] [--device cpu|mps] [--tiny] [--expose-all]"""
+resnet_linhead = follow-up of 11 Dec 2026 (docs/plan_followups.md, results/o3): the output layer of resnet_head without its ReLU, Linear(64, 128) - Linear(128, n_out), the linear control for the hidden layer. --expose-all (main, groups resnet | resnet_head | resnet_linhead | theirs only; results/o1, o2; theirs: results/p1, the default RF / SVM / MLP read all the integer codes): ALL metadata fields of both sides are visible instead of the released code's 8 + 8, a diagnostic; the json protocol field says so; the depth rule is unchanged (it depends on the dataset only). --eq-subset same|other (main, groups theirs_eq | tuned | svm; experiment H, post hoc, results/q1): keeps only the indicators that compare one attribute on both sides (same) or all the others (other), fits only with them, and the model names end in _eqsame / _eqother.
+usage: python -I src/dlbac_revisited/run_cell.py main --ds u4k-r4k-auth11k --seed 0 --group tuned --out results/e1/u4k-r4k-auth11k_s0_tuned.json [--threads 1] [--device cpu|mps] [--tiny] [--expose-all] [--eq-subset same|other]"""
 import argparse, json, os, sys, time, warnings
 for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"): os.environ.setdefault(v, "1")  # before numpy/sklearn load: sklearn's OpenMP (HistGradientBoosting) ignores --threads, and with several jobs in parallel the spinning threads made one fit about 20x slower
 import numpy as np
@@ -15,6 +15,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import dlbac as 
 warnings.filterwarnings("ignore")
 M = 8
 eqf = lambda X: (X[:, :M, None] == X[:, None, M:]).reshape(len(X), -1).astype(np.float32)  # 1[user field i == resource field j], all 64 pairs of the visible fields
+def eq_cols(ds, subset):
+    """--eq-subset: columns of eqf(X). The released columns are user attributes 0..7 and resource attributes nm-8..nm-1, so same = the pairs (a, a) for a in nm-8..7; other = the remaining columns."""
+    nm = D.load(ds, expose_all=True)[0].shape[1] // 2; same = [a * M + a - (nm - M) for a in range(nm - M, M)]
+    return same if subset == "same" else [c for c in range(M * M) if c not in same]
 flat = lambda E: E.reshape(len(E), -1).astype(np.float32)
 GRIDS = {"rf": [dict(n_estimators=a, max_features=b, min_samples_leaf=c) for a in (200, 500) for b in ("sqrt", 0.5, 1.0) for c in (1, 2)],
          "gb": [dict(learning_rate=a, max_leaf_nodes=b, l2_regularization=c) for a in (0.05, 0.1, 0.2) for b in (31, 63) for c in (0.0, 1.0)],
@@ -47,7 +51,9 @@ def train_models(group, ds, seed, Xtr, Ytr, Etr, Xte, Ete, a):
     from sklearn.neural_network import MLPClassifier
     from sklearn.preprocessing import StandardScaler
     from sklearn.svm import SVC
-    out = {}; t0 = time.time(); EQS = (False,) if ds.startswith("amazon") else (False, True)  # amazon1 has one resource field, so user-resource equality indicators are not defined there
+    out = {}; t0 = time.time(); EQS = (False,) if ds.startswith("amazon") else (True,) if a.eq_subset else (False, True)  # amazon1 has one resource field, so user-resource equality indicators are not defined there
+    eqx, tag = eqf, "_eq"  # the indicators of theirs_eq, tuned and svm, and the end of their model names
+    if a.eq_subset: cols = eq_cols(ds, a.eq_subset); eqx, tag = (lambda X: eqf(X)[:, cols]), "_eq" + a.eq_subset
     if group in ("resnet", "resnet_eq", "resnet_head", "resnet_eq_head", "resnet_linhead"):  # *_head (follow-up E5): output layer = Linear(64 + 64 eq, 128) - ReLU - Linear, with or without the indicators; resnet_linhead: the same without the ReLU, no indicators
         eq = group.startswith("resnet_eq"); depth = 8 if (a.tiny or ds in D.SYNTHETIC[:2] or ds.startswith("amazon")) else 56  # released rule: depth 8 when no metadata are hidden
         if eq and ds.startswith("amazon"): raise SystemExit("equality indicators are not defined for amazon (one resource field)")
@@ -63,8 +69,8 @@ def train_models(group, ds, seed, Xtr, Ytr, Etr, Xte, Ete, a):
         net, hist = D.train_resnet(Etr, Ytr, Ete, 8 if a.tiny else c["depth"], seed, a.device, 2 if a.tiny else None, tf_same=True, rate=c["rate"], l2=c["penalty"])
         out[group] = (D.predict(net, Ete, a.device), dict(c, cfg=best, val_f1=fs, epochs=len(hist), final_train_loss=hist[-1]["train_loss"], seconds=round(time.time() - t0)))
     elif group in ("theirs", "theirs_eq"):  # the paper's baselines in their configuration; theirs_eq appends the 64 indicators to the integer codes
-        sfx = group[len("theirs"):]
-        if sfx: Xtr, Xte = np.hstack([Xtr, eqf(Xtr)]), np.hstack([Xte, eqf(Xte)])
+        sfx = tag if group == "theirs_eq" else ""
+        if sfx: Xtr, Xte = np.hstack([Xtr, eqx(Xtr)]), np.hstack([Xte, eqx(Xte)])
         one = Ytr.shape[1] == 1; Yf = Ytr.ravel() if one else Ytr  # single-operation data (amazon1): sklearn wants a 1-d target and returns (n, 2) probabilities
         pr = RandomForestClassifier(random_state=seed, n_jobs=a.threads).fit(Xtr, Yf).predict_proba(Xte)
         out["rf_theirs" + sfx] = (pr[:, 1:] if one else np.stack([p[:, -1] if p.shape[1] > 1 else np.zeros(len(Xte)) for p in pr], 1), {})
@@ -80,14 +86,14 @@ def train_models(group, ds, seed, Xtr, Ytr, Etr, Xte, Ete, a):
         for kind in ("rf", "gb", "mlp"):
             for eq in EQS:
                 Fa, Fb = (flat(Etr), flat(Ete)) if kind == "mlp" else (Xtr, Xte)
-                if eq: Fa, Fb = np.hstack([Fa, eqf(Xtr)]), np.hstack([Fb, eqf(Xte)])
-                P, info = tuned(kind, Fa, Ytr, Fb, seed, a.threads, a.tiny); info["seconds"] = round(time.time() - t0); out[f"{kind}_tuned" + ("_eq" if eq else "")] = (P, info)
+                if eq: Fa, Fb = np.hstack([Fa, eqx(Xtr)]), np.hstack([Fb, eqx(Xte)])
+                P, info = tuned(kind, Fa, Ytr, Fb, seed, a.threads, a.tiny); info["seconds"] = round(time.time() - t0); out[f"{kind}_tuned" + (tag if eq else "")] = (P, info)
     elif group == "svm":  # follow-up E6: tuned RBF SVM on one-hot input, without and with the 64 indicators
         import scipy.sparse as sp
         for eq in EQS:
             Fa, Fb = sp.csr_matrix(flat(Etr)), sp.csr_matrix(flat(Ete))
-            if eq: Fa, Fb = sp.hstack([Fa, sp.csr_matrix(eqf(Xtr))], "csr"), sp.hstack([Fb, sp.csr_matrix(eqf(Xte))], "csr")
-            P, info = tuned("svm", Fa, Ytr, Fb, seed, a.threads, a.tiny); info["seconds"] = round(time.time() - t0); out["svm_tuned" + ("_eq" if eq else "")] = (P, info)
+            if eq: Fa, Fb = sp.hstack([Fa, sp.csr_matrix(eqx(Xtr))], "csr"), sp.hstack([Fb, sp.csr_matrix(eqx(Xte))], "csr")
+            P, info = tuned("svm", Fa, Ytr, Fb, seed, a.threads, a.tiny); info["seconds"] = round(time.time() - t0); out["svm_tuned" + (tag if eq else "")] = (P, info)
     elif group == "mlp_probe":  # follow-up (docs/plan_followups.md, 9 Dec 2026): which settings reproduce the published MLP? A four-layer MLP with the Keras defaults (Glorot-uniform weights, zero biases, sigmoid outputs + binary cross-entropy, Adam 1e-3 eps 1e-7, batches of 16) on the unscaled integer codes; one training of 60 epochs per width, scored after epochs 10, 30 and 60 (tiny: width 16, epochs 1 and 2)
         import torch; nn = torch.nn; ep = (1, 2) if a.tiny else (10, 30, 60); Xa, Ya, Xb = (torch.tensor(x, dtype=torch.float32) for x in (Xtr, Ytr, Xte))
         for w in (16,) if a.tiny else (16, 32, 64, 128):
@@ -162,10 +168,13 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("exp", choices=["main", "cold", "layout", "values", "search"]); p.add_argument("--ds", required=True); p.add_argument("--seed", type=int, default=0)
     p.add_argument("--group", default="resnet"); p.add_argument("--cond", default="none"); p.add_argument("--model", default="resnet"); p.add_argument("--h", type=int, default=2); p.add_argument("--side", choices=["both", "user", "resource"], default="both"); p.add_argument("--cfg", type=int, choices=range(len(GRIDS["resnet"]))); p.add_argument("--search", default="results/m0"); p.add_argument("--out", required=True)
     p.add_argument("--threads", type=int, default=1); p.add_argument("--device", default="cpu", help="the stored results were produced with mps; cpu and cuda are untested for the full runs"); p.add_argument("--tiny", action="store_true", help="smoke test: 400 training rows, 2 epochs, 2 grid entries, depth 8")
-    p.add_argument("--expose-all", action="store_true", help="diagnostic (11 Dec 2026 follow-up): show the model ALL metadata fields instead of the released code's 8 + 8; main with groups resnet, resnet_head, resnet_linhead, theirs only"); a = p.parse_args()
+    p.add_argument("--expose-all", action="store_true", help="diagnostic (11 Dec 2026 follow-up): show the model ALL metadata fields instead of the released code's 8 + 8; main with groups resnet, resnet_head, resnet_linhead, theirs only")
+    p.add_argument("--eq-subset", choices=["same", "other"], help="post hoc (12 Dec 2026): only the indicators that compare one attribute on both sides, or all the others, and no fit without indicators; main with group theirs_eq, tuned or svm"); a = p.parse_args()
+    if a.eq_subset and (a.exp != "main" or a.group not in ("theirs_eq", "tuned", "svm") or a.ds.startswith("amazon")): raise SystemExit("--eq-subset: only `main` with group theirs_eq, tuned or svm, on the synthetic datasets")
     if a.expose_all and (a.exp != "main" or a.group not in ("resnet", "resnet_head", "resnet_linhead", "theirs")): raise SystemExit("--expose-all: only `main` with group resnet, resnet_head, resnet_linhead or theirs (the equality indicators and the other baseline groups assume 8 + 8 visible fields)")
     import torch; torch.set_num_threads(a.threads)
     Xtr, Ytr, Xte, Yte, kind = D.load(a.ds, a.expose_all); meta = dict(exp=a.exp, ds=a.ds, seed=a.seed, group=a.group, tiny=a.tiny, protocol="all metadata exposed (diagnostic)" if a.expose_all else "paper (released-code columns)", torch=torch.__version__)
+    if a.eq_subset: meta["eq_subset"] = a.eq_subset
     if a.exp == "main":
         if a.tiny: Xtr, Ytr, Xte, Yte = Xtr[:400], Ytr[:400], Xte[:200], Yte[:200]
         Etr, Ete = D.encode(Xtr, Xte, kind); outs = train_models(a.group, a.ds, a.seed, Xtr, Ytr, Etr, Xte, Ete, a); meta.update(n_train=len(Xtr), n_test=len(Xte)); save(a.out, meta, Yte, outs)
