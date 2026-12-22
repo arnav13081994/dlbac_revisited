@@ -1,5 +1,7 @@
 # dlbac_revisited
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25514867.svg)](https://doi.org/10.5281/zenodo.25514867)
+
 Code, stored results and paper source for *Revisiting Deep Learning Based Access Control: Baseline Strength, Relational Features and Generalisation*. It re-examines Nobi, Krishnan, Huang, Shakarami and Sandhu, "Toward Deep Learning Based Access Control" (CODASPY 2022, arXiv:2203.15124) on the authors' own eight synthetic datasets, protocol and metrics (throughout, *the authors* are the authors of DLBAC), and asks whether the ResNet's advantage there reflects the architecture, the baseline configuration, or the structure of the benchmark's labels.
 
 ## Get it
@@ -49,4 +51,4 @@ Experiment folders in `results/`: `e1` the authors' split (seeds 0-4); `e3` enti
 
 ## Citing
 
-See `CITATION.cff`.
+The paper is published on Zenodo: Arnav Choudhury, *Revisiting Deep Learning Based Access Control: Baseline Strength, Relational Features and Generalisation*, 2026, DOI [10.5281/zenodo.25514867](https://doi.org/10.5281/zenodo.25514867). That DOI is the version of 22 December 2026; the git tag `paper-v1` marks the code and results it was built from. [10.5281/zenodo.25514866](https://doi.org/10.5281/zenodo.25514866) always resolves to the latest version. See also `CITATION.cff`.

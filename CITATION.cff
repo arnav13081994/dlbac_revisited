@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use this repository, please cite the paper in paper/."
+message: "If you use this repository, please cite the paper."
 title: "Revisiting Deep Learning Based Access Control: Baseline Strength, Relational Features and Generalisation"
 type: software
 repository-code: "https://github.com/arnav13081994/dlbac_revisited"
@@ -7,3 +7,17 @@ license: MIT
 authors:
   - family-names: Choudhury
     given-names: Arnav
+    orcid: "https://orcid.org/0009-0006-3438-7903"
+preferred-citation:
+  type: generic
+  title: "Revisiting Deep Learning Based Access Control: Baseline Strength, Relational Features and Generalisation"
+  authors:
+    - family-names: Choudhury
+      given-names: Arnav
+      orcid: "https://orcid.org/0009-0006-3438-7903"
+      affiliation: "Indian Institute of Technology Madras"
+  year: 2026
+  doi: 10.5281/zenodo.25514867
+  url: "https://zenodo.org/records/25514867"
+  publisher:
+    name: Zenodo
