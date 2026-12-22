@@ -4,7 +4,7 @@
 \usepackage{lmodern,microtype}
 \usepackage{booktabs,array,amsmath,graphicx,xcolor,enumitem}
 \usepackage{pgfplots}\pgfplotsset{compat=1.17}
-\usepackage[hidelinks]{hyperref}
+\usepackage[colorlinks,allcolors=black,urlcolor=blue]{hyperref}
 \input{generated/numbers.tex}
 \input{generated/overlap.tex}
 \input{generated/structure.tex}
@@ -13,9 +13,13 @@
 \newcommand{\dlbac}{DLBAC}
 \newcommand{\repo}{\href{https://github.com/arnav13081994/dlbac_revisited}{\texttt{dlbac\_revisited}}}
 \newcommand{\repofile}[1]{\href{https://github.com/arnav13081994/dlbac_revisited/blob/main/#1}{\texttt{\detokenize{#1}}}}
+\newcommand{\repolink}[2]{\href{https://github.com/arnav13081994/dlbac_revisited/#1}{#2}}
 
 \title{Revisiting Deep Learning Based Access Control:\\ Baseline Strength, Relational Features and Generalisation}
-\author{Arnav Choudhury}
+\author{Arnav Choudhury\\
+Indian Institute of Technology Madras\\
+\href{mailto:da25m548@smail.iitm.ac.in}{\texttt{da25m548@smail.iitm.ac.in}} \quad
+\href{mailto:arnav13@gmail.com}{\texttt{arnav13@gmail.com}}}
 \date{}
 
 \begin{document}
@@ -363,7 +367,7 @@ Table~\ref{tab:claims} sets eight statements of the original paper against what 
 \paragraph{Other work.} To our knowledge, a few papers compare DLBAC-style networks with tree models. Lan et al.\ \cite{lan2024} report DLBAC ahead of XGBoost on six of the eight synthetic datasets and behind on the two smallest (values read from a figure). Tyagi et al.\ \cite{tyagi2024} report XGBoost above a ResNet model on all eight synthetic datasets, with a different split and encoding, and on amazon1 an F1 of 0.9720 for XGBoost, 0.9732 for a random forest model and 0.9696 for a ResNet model. Llamas et al.\ \cite{llamas2025} report a random forest model above a ResNet model on the Kaggle Amazon data, with oversampling of the deny class and a network of depth 10, and Bui and Panda \cite{bui2025} report tree-based classifiers on word-embedded attribute values above DLBAC on subsets of the UCI Amazon data. Grinsztajn et al.\ \cite{grinsztajn2022} study why tree-based models still outperform deep learning on typical tabular data.
 
 \section{Reproducibility}\label{sec:repro}
-The repository \repo{} contains the code, the stored result of every run (\nCells{} result cells), the job lists, the scripts that produce the numbers and result tables of this paper (Tables~\ref{tab:questions}, \ref{tab:textcode} and~\ref{tab:claims} are written by hand), and a \repofile{CLAUDE.md} that guides an LLM assistant through reproducing them (see also the \repofile{README.md}). The code is released under the MIT licence. The authors' repository enters as a git submodule pinned to the commit we used; none of its files are copied. There are three levels: regenerate every table and number from the stored results (seconds); a smoke test and the port check (about a minute); and the full runs (hundreds of hours of job time). The stored ResNet models used the PyTorch \texttt{mps} backend; training \edCells{} of the stored models again on the same machine (the two ResNet models and the gradient boosting model with indicators, on every dataset and seed) reproduced the stored outputs exactly in \edExact{} of them, and other devices are untested for the full runs. The baselines with one-hot input, the tuned ResNet model, the probe of the published MLP model, the runs that expose all metadata and the linear-head control were added after a first draft; their protocols and decision rules were fixed in the repository's \repofile{docs/plan_followups.md} before the runs. The false-grant table was added after the results were known; it uses only the stored arrays. No rule was fixed beforehand for the real-world control, the false-grant table, or the comparison of the hidden-layer model with the tuned classical models on the hold-out splits. The split of the indicators into same-attribute and other pairs was also added after the results were known. Its protocol was written before its runs, when the result for the default RF model had already been checked. The git history of \repofile{docs/plan_followups.md} shows the order of the protocol commits.
+The repository \repo{} contains the code, the \repolink{tree/main/results}{stored result of every run} (\nCells{} result cells), the \repolink{tree/main/jobs}{job lists}, the \repolink{tree/main/scripts}{scripts} that produce the numbers and result tables of this paper (Tables~\ref{tab:questions}, \ref{tab:textcode} and~\ref{tab:claims} are written by hand), and a \repofile{CLAUDE.md} that guides an LLM assistant through reproducing them (see also the \repofile{README.md}). The code is released under the \repolink{blob/main/LICENSE}{MIT licence}. The authors' repository enters as a git submodule pinned to the commit we used; none of its files are copied. There are three levels: regenerate every table and number from the stored results (seconds); a smoke test and the port check (about a minute); and the full runs (hundreds of hours of job time). The stored ResNet models used the PyTorch \texttt{mps} backend; training \edCells{} of the stored models again on the same machine (the two ResNet models and the gradient boosting model with indicators, on every dataset and seed) reproduced the stored outputs exactly in \edExact{} of them, and other devices are untested for the full runs. The baselines with one-hot input, the tuned ResNet model, the probe of the published MLP model, the runs that expose all metadata and the linear-head control were added after a first draft; their protocols and decision rules were fixed in the repository's \repofile{docs/plan_followups.md} before the runs. The false-grant table was added after the results were known; it uses only the stored arrays. No rule was fixed beforehand for the real-world control, the false-grant table, or the comparison of the hidden-layer model with the tuned classical models on the hold-out splits. The split of the indicators into same-attribute and other pairs was also added after the results were known. Its protocol was written before its runs, when the result for the default RF model had already been checked. The git history of \repofile{docs/plan_followups.md} shows the order of the protocol commits.
 
 \appendix
 \section{Per-dataset results}
